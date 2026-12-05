@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>치이카와 굿즈 찾기 · 사진 한 장으로 정품 최저가</title>
+  <meta name="description" content="치이카와 굿즈 사진을 올리면 어떤 상품인지 찾아주고, 정품 판매처의 가격을 최저가순으로 보여줍니다." />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#">
+      <span class="brand-dot"></span>
+      <span>치이카와 굿즈 찾기</span>
+    </a>
+    <nav>
+      <a href="#find">사진으로 찾기</a>
+      <a href="#catalog">전체 굿즈</a>
+      <a href="#about">안내</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- 1. 사진으로 찾기 -->
+    <section id="find" class="hero">
+      <div class="hero-text">
+        <p class="eyebrow">사진 한 장으로 정품 최저가까지</p>
+        <h1>이 굿즈, 뭔지 궁금하다면<br />사진부터 올려보세요</h1>
+        <p class="lead">어떤 상품인지 찾아서 <b>정품 판매처</b>의 가격을 낮은 순서로 보여드려요.</p>
+        <p class="chars"><span class="c c1">치이카와</span><span class="c c2">하치와레</span><span class="c c3">우사기</span> 마스코트·인형을 찾을 수 있어요</p>
+        <ol class="steps">
+          <li><span>1</span>굿즈 사진 올리기</li>
+          <li><span>2</span>어떤 상품인지 확인</li>
+          <li><span>3</span>정품 최저가 비교</li>
+        </ol>
+      </div>
+
+      <div class="upload-card">
+        <label id="dropzone" class="dropzone" for="file">
+          <input id="file" type="file" accept="image/*" capture="environment" hidden />
+          <div id="drop-empty" class="drop-empty">
+            <div class="drop-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" width="44" height="44"><rect x="6" y="12" width="36" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="24" cy="26" r="7" fill="none" stroke="currentColor" stroke-width="3"/><path d="M17 12l3-5h8l3 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
+            </div>
+            <p><b>사진을 끌어다 놓거나 눌러서 선택</b></p>
+            <p class="muted">휴대폰에서는 바로 촬영할 수 있어요</p>
+          </div>
+          <img id="preview" class="preview" alt="올린 사진 미리보기" hidden />
+        </label>
+        <div class="upload-actions">
+          <button id="btn-find" class="btn primary" disabled>이 굿즈 찾기</button>
+          <button id="btn-reset" class="btn ghost" hidden>다른 사진</button>
+        </div>
+        <p class="tip">정면에서 인형이 가운데 오게 찍으면 더 잘 찾아요.</p>
+      </div>
+    </section>
+
+    <!-- 2. 결과 -->
+    <section id="result" class="result" hidden>
+      <div class="section-head">
+        <h2>이 굿즈일 가능성이 높아요</h2>
+        <p id="result-sub" class="muted"></p>
+      </div>
+      <div id="candidates" class="cards"></div>
+    </section>
+
+    <!-- 3. 전체 굿즈 -->
+    <section id="catalog" class="catalog">
+      <div class="section-head">
+        <h2>전체 굿즈</h2>
+        <p class="muted" id="catalog-count"></p>
+      </div>
+      <div class="filters">
+        <input id="q" type="search" placeholder="상품 이름이나 JAN 번호로 검색 (예: 마루푸와, 파자마, 하치와레)" />
+        <div class="chips" id="chips-character">
+          <button class="chip on" data-v="">모두</button>
+          <button class="chip" data-v="치이카와">치이카와</button>
+          <button class="chip" data-v="하치와레">하치와레</button>
+          <button class="chip" data-v="우사기">우사기</button>
+        </div>
+        <div class="chips" id="chips-category">
+          <button class="chip on" data-v="">전체</button>
+          <button class="chip" data-v="마스코트">마스코트</button>
+          <button class="chip" data-v="인형">인형</button>
+        </div>
+        <select id="sort">
+          <option value="price">최저가순</option>
+          <option value="new">최신순</option>
+          <option value="name">이름순</option>
+        </select>
+      </div>
+      <div id="grid" class="cards"></div>
+      <button id="btn-more" class="btn ghost more" hidden>더 보기</button>
+    </section>
+
+    <section id="about" class="about">
+      <h2>안내</h2>
+      <ul>
+        <li>가격은 <b>정품만 파는 판매처</b>의 정보만 보여줘요. 개인 거래 매물은 넣지 않았어요.</li>
+        <li>일본 치이카와 마켓 가격은 공식몰이 보여주는 원화 환산가이며 해외배송비는 별도예요.</li>
+        <li>가격과 재고는 바뀔 수 있으니 구매 전에 판매처에서 꼭 확인해 주세요.</li>
+        <li>올린 사진은 상품 인식과 서비스 개선(모델 학습)에만 쓰여요.</li>
+      </ul>
+      <p class="muted small" id="data-source"></p>
+    </section>
+  </main>
+
+  <!-- 상세 모달 -->
+  <dialog id="detail" class="detail">
+    <button class="close" id="detail-close" aria-label="닫기">×</button>
+    <div class="detail-body">
+      <div class="gallery">
+        <img id="d-img" alt="" />
+        <div id="d-thumbs" class="thumbs"></div>
+      </div>
+      <div class="info">
+        <p class="tag" id="d-tag"></p>
+        <h3 id="d-name"></h3>
+        <p class="muted" id="d-name-ja"></p>
+        <p class="jan" id="d-jan"></p>
+        <h4>정품 판매처 가격 <span class="muted small">낮은 순</span></h4>
+        <ol id="d-offers" class="offers"></ol>
+        <div class="ext" id="d-ext"></div>
+        <button id="d-pick" class="btn primary block" hidden>네, 이 상품이 맞아요</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <footer class="footer">
+    <p>치이카와 굿즈 찾기 · 학생 프로젝트 초판 (비공식). 상품 이미지와 이름의 권리는 각 권리자에게 있습니다.</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
