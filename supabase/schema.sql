@@ -80,3 +80,6 @@ drop policy if exists "anon upload" on storage.objects;
 create policy "anon upload" on storage.objects
   for insert to anon, authenticated
   with check (bucket_id = 'uploads');
+
+-- (2026-12-05 수정) 예전 seed.sql 을 이미 실행했다면 아래 한 줄로 깨진 이미지 주소를 고칠 수 있다.
+-- update products set image_url = replace(image_url, 'https://chiikawamarket.jp/cdn/shop/files/https://cdn.shopify.com/s/files/1/0626/7142/1681/products/', 'https://chiikawamarket.jp/cdn/shop/products/'), images = replace(images::text, 'https://chiikawamarket.jp/cdn/shop/files/https://cdn.shopify.com/s/files/1/0626/7142/1681/products/', 'https://chiikawamarket.jp/cdn/shop/products/')::jsonb;
