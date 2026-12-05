@@ -167,3 +167,5 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
 .badge.ch-치이카와 { background: #fff; color: var(--ink); border: 1px solid var(--line); }
 .badge.ch-하치와레 { background: #dbeefc; color: #2f5d86; }
 .badge.ch-우사기 { background: var(--cream); color: #8a5a12; }
+
+.brand-logo { width: 34px; height: 34px; display: block; }
