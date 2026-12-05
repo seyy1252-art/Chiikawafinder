@@ -229,10 +229,26 @@
 
   const blobToB64 = (b) => new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(b); });
 
+  // ---------------- 인식 대기 화면 ----------------
+  const LOADING_IMGS = ["img/loading1.gif", "img/loading2.gif", "img/loading3.gif"];
+  LOADING_IMGS.forEach((u) => { const i = new Image(); i.src = u; }); // 미리 불러두기
+  const LOADING_MSGS = ["사진 속 상품을 살펴보는 중…", "비슷한 굿즈를 비교하는 중…", "정품 판매처 가격을 모으는 중…"];
+  let loadingTimer = null;
+  function showLoading() {
+    $("#loading-img").src = LOADING_IMGS[Math.floor(Math.random() * LOADING_IMGS.length)];
+    let k = 0; $("#loading-sub").textContent = LOADING_MSGS[0];
+    loadingTimer = setInterval(() => { k = (k + 1) % LOADING_MSGS.length; $("#loading-sub").textContent = LOADING_MSGS[k]; }, 1400);
+    $("#loading").hidden = false;
+  }
+  function hideLoading() { clearInterval(loadingTimer); $("#loading").hidden = true; }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
   async function findGoods() {
     if (!state.file) return;
     const btn = $("#btn-find");
     btn.classList.add("loading"); btn.disabled = true;
+    showLoading();
+    const minWait = sleep(1800); // 너무 빨리 끝나도 대기 화면이 잠깐은 보이게
     try {
       const blob = await shrink(state.file);
       state.searchId = uuid();
@@ -254,8 +270,11 @@
         const r = await fetch("/api/classify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         if (r.ok) res = await r.json();
       } catch (e) { console.warn("classify 호출 실패", e); }
+      await minWait;
+      hideLoading();
       showResult(res);
     } finally {
+      hideLoading();
       btn.classList.remove("loading"); btn.disabled = false;
     }
   }

@@ -197,3 +197,16 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
 .fav-btn.on { background: var(--pink-soft); color: var(--pink-deep); }
 .card .heart { position: absolute; bottom: 8px; right: 10px; color: var(--pink-deep); font-size: 1.1rem; }
 @media (max-width: 820px) { .hist { grid-template-columns: 64px 1fr auto; } .hist .photo { width: 64px; height: 64px; } }
+
+/* 인식 대기 화면 */
+.loading { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(255, 250, 243, 0.92); backdrop-filter: blur(4px); animation: fade .2s ease-out; }
+.loading-box { text-align: center; padding: 28px 32px; }
+.loading-box img { width: min(240px, 60vw); height: auto; margin: 0 auto 10px; }
+.loading-title { font-size: 1.3rem; font-weight: 800; margin: 0 0 4px; }
+.loading-sub { margin: 0 0 14px; min-height: 1.4em; }
+.loading-dots { display: flex; gap: 8px; justify-content: center; }
+.loading-dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--pink); animation: bounce 1s infinite ease-in-out; }
+.loading-dots span:nth-child(2) { animation-delay: .15s; background: #f5d38a; }
+.loading-dots span:nth-child(3) { animation-delay: .3s; background: #9cc8ec; }
+@keyframes bounce { 0%, 80%, 100% { transform: translateY(0); opacity: .5; } 40% { transform: translateY(-8px); opacity: 1; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
