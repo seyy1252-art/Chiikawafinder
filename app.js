@@ -122,7 +122,11 @@
       rows = await (await fetch("data/products.json")).json();
       $("#data-source").textContent = "Supabase 연결에 실패해 내장 데이터로 보여주고 있어요.";
     }
+    // 예전 seed 로 들어간 잘못된 이미지 주소 보정 (cdn/shop/files/https://cdn.shopify.com/.../products/xxx)
+    const fixUrl = (u) => String(u || "").replace(/^https:\/\/chiikawamarket\.jp\/cdn\/shop\/files\/https:\/\/cdn\.shopify\.com\/s\/files\/\d+\/\d+\/\d+\/\d+\/products\//, "https://chiikawamarket.jp/cdn/shop/products/");
     rows.forEach((p) => {
+      p.image_url = fixUrl(p.image_url);
+      p.images = (Array.isArray(p.images) ? p.images : []).map(fixUrl);
       p.offers = (p.offers || []).slice().sort((a, b) => a.price_krw - b.price_krw);
       p.min_price = p.offers.length ? p.offers[0].price_krw : null;
       state.byJan.set(p.jan, p);
@@ -139,7 +143,7 @@
       : `<span class="badge ch-${esc(p.character)}">${esc(p.character)} · ${esc(p.category)}</span>`;
     const pre = (p.is_preorder ? '<span class="badge right">예약</span>' : "") + (isFav(p.jan) ? '<span class="heart">♥</span>' : "");
     return `<button class="card" data-jan="${esc(p.jan)}">
-      <div class="thumb">${badge}${pre}<img loading="lazy" src="${esc(p.image_url)}" alt="${esc(p.name_ko)}" referrerpolicy="no-referrer"></div>
+      <div class="thumb">${badge}${pre}<img loading="lazy" src="${esc(p.image_url)}" alt="${esc(p.name_ko)}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='logo.svg';this.classList.add('noimg')"></div>
       <div class="body">
         <p class="name">${esc(p.name_ko)}</p>
         <p class="price">${p.min_price != null ? won(p.min_price) + "<small>부터</small>" : '<span class="muted">가격 정보 없음</span>'}</p>

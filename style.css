@@ -210,3 +210,5 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
 .loading-dots span:nth-child(3) { animation-delay: .3s; background: #9cc8ec; }
 @keyframes bounce { 0%, 80%, 100% { transform: translateY(0); opacity: .5; } 40% { transform: translateY(-8px); opacity: 1; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+.card .thumb img.noimg { width: 40%; height: 40%; opacity: .35; }
