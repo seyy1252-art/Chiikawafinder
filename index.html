@@ -19,6 +19,7 @@
     <nav>
       <a href="#find">사진으로 찾기</a>
       <a href="#catalog">전체 굿즈</a>
+      <a href="#mine">나의 관심 상품 <span id="mine-count" class="nav-count" hidden></span></a>
       <a href="#about">안내</a>
     </nav>
   </header>
@@ -96,6 +97,20 @@
       <button id="btn-more" class="btn ghost more" hidden>더 보기</button>
     </section>
 
+    <!-- 4. 나의 관심 상품 -->
+    <section id="mine" class="mine">
+      <div class="section-head">
+        <h2>나의 관심 상품</h2>
+        <p class="muted small">이 브라우저에만 저장돼요</p>
+      </div>
+      <div class="tabs" role="tablist">
+        <button class="tab on" data-tab="history" role="tab">사진 검색 기록 <span id="cnt-history"></span></button>
+        <button class="tab" data-tab="fav" role="tab">찜한 상품 <span id="cnt-fav"></span></button>
+      </div>
+      <div id="mine-history" class="history"></div>
+      <div id="mine-fav" class="cards" hidden></div>
+    </section>
+
     <section id="about" class="about">
       <h2>안내</h2>
       <ul>
@@ -124,6 +139,7 @@
         <h4>정품 판매처 가격 <span class="muted small">낮은 순</span></h4>
         <ol id="d-offers" class="offers"></ol>
         <div class="ext" id="d-ext"></div>
+        <button id="d-fav" class="btn ghost block fav-btn">♡ 관심 상품에 추가</button>
         <button id="d-pick" class="btn primary block" hidden>네, 이 상품이 맞아요</button>
       </div>
     </div>

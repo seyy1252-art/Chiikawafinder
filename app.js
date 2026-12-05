@@ -30,6 +30,79 @@
     clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), ms);
   }
 
+  // ---------------- 나의 관심 상품 (브라우저 localStorage) ----------------
+  const LS_HIST = "cf_history_v1", LS_FAV = "cf_fav_v1";
+  const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+  const mine = { history: lsGet(LS_HIST, []), fav: lsGet(LS_FAV, []), tab: "history" };
+  const saveHist = () => { while (!lsSet(LS_HIST, mine.history) && mine.history.length > 1) mine.history.pop(); };
+  const saveFav = () => lsSet(LS_FAV, mine.fav);
+  const isFav = (jan) => mine.fav.includes(jan);
+
+  async function thumbDataURL(file, max = 200) {
+    const bm = await createImageBitmap(file);
+    const s = Math.min(1, max / Math.max(bm.width, bm.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bm.width * s); c.height = Math.round(bm.height * s);
+    c.getContext("2d").drawImage(bm, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.8);
+  }
+
+  function updateHist(id, patch) {
+    const h = mine.history.find((x) => x.id === id);
+    if (h) { Object.assign(h, patch); saveHist(); renderMine(); }
+  }
+
+  function fmtTime(t) {
+    const d = new Date(t);
+    return d.toLocaleDateString("ko-KR", { month: "long", day: "numeric" }) + " " + d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function renderMine() {
+    const nh = mine.history.length, nf = mine.fav.length;
+    $("#cnt-history").textContent = nh ? nh : "";
+    $("#cnt-fav").textContent = nf ? nf : "";
+    const total = nh + nf;
+    $("#mine-count").textContent = total; $("#mine-count").hidden = !total;
+    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === mine.tab));
+    $("#mine-history").hidden = mine.tab !== "history";
+    $("#mine-fav").hidden = mine.tab !== "fav";
+
+    if (!nh) {
+      $("#mine-history").innerHTML = '<div class="empty">아직 사진으로 찾은 기록이 없어요. <a href="#find">사진 올려보기 →</a></div>';
+    } else {
+      $("#mine-history").innerHTML = mine.history.map((h) => {
+        const p = h.chosen_jan && state.byJan.get(h.chosen_jan);
+        const body = p
+          ? `<div class="picked" data-jan="${esc(p.jan)}"><img src="${esc(p.image_url)}" alt="" referrerpolicy="no-referrer"><div><b>${esc(p.name_ko)}</b><div class="p">${p.min_price != null ? won(p.min_price) + " 부터" : ""}</div></div></div>`
+          : (h.candidates && h.candidates.length
+              ? `<div class="pending">AI 후보 ${h.candidates.length}개 · 아직 고르지 않았어요<a href="#" data-resume="${esc(h.id)}">이어서 고르기 →</a></div>`
+              : `<div class="pending">아직 상품을 고르지 않았어요<a href="#" data-resume="${esc(h.id)}">목록에서 고르기 →</a></div>`);
+        return `<div class="hist">
+          <img class="photo" src="${esc(h.thumb || "")}" alt="올린 사진">
+          <div><p class="when">${fmtTime(h.at)}</p>${body}</div>
+          <button class="del" data-del="${esc(h.id)}" aria-label="기록 삭제">×</button>
+        </div>`;
+      }).join("") + '<div class="mine-actions"><button class="linkbtn" id="clear-hist">기록 전체 삭제</button></div>';
+    }
+    const favs = mine.fav.map((j) => state.byJan.get(j)).filter(Boolean);
+    $("#mine-fav").innerHTML = favs.length
+      ? favs.map((p) => cardHTML(p)).join("")
+      : '<div class="empty" style="grid-column:1/-1">찜한 상품이 없어요. 상품 상세에서 ♡를 눌러 추가해 보세요.</div>';
+  }
+
+  function toggleFav(jan) {
+    if (isFav(jan)) mine.fav = mine.fav.filter((j) => j !== jan);
+    else mine.fav.unshift(jan);
+    saveFav(); renderMine(); syncFavBtn(jan);
+    toast(isFav(jan) ? "관심 상품에 추가했어요" : "관심 상품에서 뺐어요");
+  }
+  function syncFavBtn(jan) {
+    const b = $("#d-fav"); const on = isFav(jan);
+    b.classList.toggle("on", on);
+    b.textContent = on ? "♥ 관심 상품에 담겨 있어요" : "♡ 관심 상품에 추가";
+  }
+
   // ---------------- 데이터 ----------------
   async function loadProducts() {
     $("#grid").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
@@ -56,6 +129,7 @@
     });
     state.products = rows;
     renderCatalog();
+    renderMine();
   }
 
   // ---------------- 카드 ----------------
@@ -63,7 +137,7 @@
     const badge = extra.score != null
       ? `<span class="badge score">일치도 ${Math.round(extra.score * 100)}%</span>`
       : `<span class="badge ch-${esc(p.character)}">${esc(p.character)} · ${esc(p.category)}</span>`;
-    const pre = p.is_preorder ? '<span class="badge right">예약</span>' : "";
+    const pre = (p.is_preorder ? '<span class="badge right">예약</span>' : "") + (isFav(p.jan) ? '<span class="heart">♥</span>' : "");
     return `<button class="card" data-jan="${esc(p.jan)}">
       <div class="thumb">${badge}${pre}<img loading="lazy" src="${esc(p.image_url)}" alt="${esc(p.name_ko)}" referrerpolicy="no-referrer"></div>
       <div class="body">
@@ -123,6 +197,7 @@
       <a href="https://kream.co.kr/search?keyword=${kw}" target="_blank" rel="noopener">KREAM에서 시세 보기</a>
       ${p.official_url ? `<a href="${esc(p.official_url)}" target="_blank" rel="noopener">공식몰 상품 페이지</a>` : ""}`;
     $("#d-pick").hidden = !state.pickMode;
+    syncFavBtn(p.jan);
     $("#detail").showModal();
   }
 
@@ -161,6 +236,9 @@
     try {
       const blob = await shrink(state.file);
       state.searchId = uuid();
+      mine.history.unshift({ id: state.searchId, at: Date.now(), thumb: await thumbDataURL(state.file), candidates: [], chosen_jan: null });
+      mine.history = mine.history.slice(0, 30);
+      saveHist(); renderMine();
       let imagePath = null;
       if (sb) {
         imagePath = `${new Date().toISOString().slice(0, 10)}/${state.searchId}.jpg`;
@@ -186,6 +264,7 @@
     $("#result").hidden = false;
     state.pickMode = true;
     const cands = (res.candidates || []).map((c) => ({ p: state.byJan.get(c.jan), score: c.score })).filter((c) => c.p);
+    if (state.searchId) updateHist(state.searchId, { candidates: cands.map((c) => ({ jan: c.p.jan, score: c.score })) });
     if (res.ready && cands.length) {
       $("#result-sub").textContent = "맞는 상품을 눌러 정품 최저가를 확인하세요.";
       $("#candidates").innerHTML = cands.slice(0, 3).map((c) => cardHTML(c.p, { score: c.score })).join("");
@@ -207,7 +286,8 @@
       const { error } = await sb.from("feedback").insert({ search_id: state.searchId, chosen_jan: p.jan });
       if (error) console.warn(error);
     }
-    toast("알려주셔서 고마워요! 모델 학습에 쓸게요");
+    if (state.searchId) updateHist(state.searchId, { chosen_jan: p.jan });
+    toast("기록에 저장했어요! 모델 학습에도 쓸게요");
     $("#d-pick").hidden = true;
   }
 
@@ -246,6 +326,35 @@
   $("#detail-close").addEventListener("click", () => $("#detail").close());
   $("#detail").addEventListener("click", (e) => { if (e.target.id === "detail") $("#detail").close(); });
   $("#d-pick").addEventListener("click", pickCurrent);
+  $("#d-fav").addEventListener("click", () => state.current && toggleFav(state.current.jan));
+  document.querySelector(".tabs").addEventListener("click", (e) => {
+    const t = e.target.closest(".tab"); if (!t) return;
+    mine.tab = t.dataset.tab; renderMine();
+  });
+  $("#mine").addEventListener("click", (e) => {
+    const del = e.target.closest("[data-del]");
+    if (del) { mine.history = mine.history.filter((h) => h.id !== del.dataset.del); saveHist(); renderMine(); return; }
+    if (e.target.id === "clear-hist") { if (confirm("사진 검색 기록을 모두 지울까요?")) { mine.history = []; saveHist(); renderMine(); } return; }
+    const resume = e.target.closest("[data-resume]");
+    if (resume) {
+      e.preventDefault();
+      const h = mine.history.find((x) => x.id === resume.dataset.resume);
+      if (!h) return;
+      state.searchId = h.id; state.pickMode = true;
+      if (h.candidates && h.candidates.length) {
+        $("#result").hidden = false;
+        $("#result-sub").textContent = "맞는 상품을 눌러 정품 최저가를 확인하세요.";
+        $("#candidates").innerHTML = h.candidates.map((c) => state.byJan.get(c.jan)).filter(Boolean).map((p, i) => cardHTML(p, { score: h.candidates[i].score })).join("");
+        $("#result").scrollIntoView({ behavior: "smooth" });
+      } else {
+        toast("같은 상품을 고르고 '네, 이 상품이 맞아요'를 눌러주세요");
+        $("#catalog").scrollIntoView({ behavior: "smooth" });
+      }
+      return;
+    }
+    const picked = e.target.closest(".picked");
+    if (picked) openDetail(picked.dataset.jan);
+  });
 
   loadProducts();
 })();
