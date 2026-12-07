@@ -6,3 +6,6 @@ pillow
 numpy
 fastapi
 uvicorn
+lightgbm
+scikit-learn
+joblib

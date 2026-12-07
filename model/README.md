@@ -68,6 +68,51 @@ python train.py --data dataset --extra dataset_real --init model.pt --epochs 20 
 
 상품당 최대 12장(`--max_per_class`), 매물당 최대 2장까지만 담는다. 그래야 인기 상품에 데이터가 쏠리지 않는다. 의사 라벨 사진은 학습에만 쓰고, 성능 평가는 꼭 사람이 확인한 `test_real` 로 한다. 의사 라벨로 평가하면 모델이 자기 답을 채점하는 셈이라 점수가 부풀려진다.
 
+## 번개장터 매물 위험도 모델 (B안, 약한 지도학습)
+
+매물이 가품인지 판정하는 모델이 아니다. 거래 전에 한 번 더 확인할 신호가 있는지를 **정상 / 주의 / 위험** 3단계와 0~100 점수, 이유 문장으로 보여준다.
+정답(가품 여부) 데이터가 없어서, 사람이 매물 300~500개에 위 3단계 라벨을 달고 그걸 LightGBM으로 학습한다.
+
+**특징 (20개, `risk_common.py`)**
+
+| 종류 | 특징 |
+|---|---|
+| 이미지 (굿즈 모델) | 상품과의 유사도, 사진마다 1등 상품이 갈리는지, 매물 사진끼리 같은 물건인지, 사진 장수 |
+| 이미지 (해시) | 공식 사진을 그대로 퍼왔는지 (dHash 해밍 거리 10 이하), 흰 배경 캡처 느낌 |
+| 가격 | 공식 판매가 대비 비율(log), 같은 상품 매물 사이 가격 z-score |
+| 제목 | 급처, 새상품, 정품 강조, 가품·비공식 표현, 중국·직구, 대량, 정품 여부 모름, 캐릭터 불일치, 여러 캐릭터 |
+
+```bash
+pip install lightgbm scikit-learn joblib
+
+# 1) 매물 3,004개 특징 계산 (사진은 bj_cache 재사용, 없으면 다운로드)
+python risk_features.py --model model.pt
+
+# 2) 라벨링 페이지 생성 -> label.html 을 브라우저로 열어 1/2/3 키로 라벨링 -> labels.csv 저장해서 이 폴더에
+python make_label_page.py --n 400
+
+# 3) 학습 + 교차검증 (규칙 vs 로지스틱 vs LightGBM)
+python train_risk.py --labels labels.csv
+```
+
+결과물
+- `risk_model.joblib`: 서버용 모델. `server.py`와 같은 폴더에 두면 `/risk`가 자동으로 모델을 쓴다 (없으면 규칙 점수로 동작)
+- `risk_report.json`: 5겹 교차검증 macro F1, 위험 재현율, 혼동행렬
+- `risk_importance.png`: 특징 중요도 그래프 (발표용)
+
+라벨 팁
+- 라벨 기준은 label.html 위쪽에 있다. 팀원끼리 처음 30개는 같이 달아 보고 기준을 맞추면 라벨이 덜 흔들린다.
+- '규칙 힌트'는 꺼 두고 다는 걸 권장한다. 힌트를 보고 달면 모델이 규칙을 베끼게 되고, 교차검증에서 규칙이 1등으로 나온다.
+- 위험 매물이 적으면 `--n` 을 늘리거나 시드(`--seed`)를 바꿔 한 번 더 뽑는다. 등급별 최소 30개 이상이 좋다.
+
+API
+```
+POST /risk {"jan": "(선택)", "title": "...", "price": 15000, "image_urls": ["https://media.bunjang.co.kr/...", ...]}
+-> {"score": 72, "level": "주의", "probs": {...}, "reasons": ["공식 판매가의 38% 가격이에요", ...], "match": {"jan", "name_ko", "similarity"}}
+```
+이유 문장은 LightGBM의 특징별 기여도(SHAP 값, `pred_contrib`)가 큰 순서로 만든다.
+화면에는 "가품"이라는 단어를 쓰지 않고 "확인이 필요한 신호"로 표현한다.
+
 ## 사이트에 연결하기
 
 `server.py`는 사이트 `api/classify.js`가 기대하는 형식으로 응답합니다.
@@ -75,11 +120,12 @@ python train.py --data dataset --extra dataset_real --init model.pt --epochs 20 
 ```
 POST /predict     {"image_url": "..."}            -> {"model_version", "candidates": [{"jan", "score", "name_ko", "character"}]}
 POST /similarity  {"image_url": "...", "jan": "..."} -> {"similarity", "same_product_prob", "top1"}
+POST /risk        {"title", "price", "image_urls", "jan"} -> {"score", "level", "reasons"}
 GET  /health
 ```
 
 배포 방법 (택1)
-1. **Hugging Face Spaces (무료, 추천)**: New Space → Docker 선택 → 이 폴더의 `Dockerfile`, `common.py`, `server.py`, `model.pt`를 올린다. 주소가 `https://<아이디>-<스페이스>.hf.space`로 생긴다.
+1. **Hugging Face Spaces (무료, 추천)**: New Space → Docker 선택 → 이 폴더의 `Dockerfile`, `requirements.txt`, `common.py`, `risk_common.py`, `server.py`, `model.pt`, (있으면) `risk_model.joblib`를 올린다. 주소가 `https://<아이디>-<스페이스>.hf.space`로 생긴다.
 2. **로컬/BackendAI에서 테스트**: `uvicorn server:app --port 8000`
 
 배포 후 Vercel 환경변수에 아래를 넣고 Redeploy하면 사이트의 "AI 인식 준비 중"이 실제 후보 3개로 바뀐다.
