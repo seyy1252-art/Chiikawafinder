@@ -37,13 +37,16 @@ def split(items, seed=0):
 
 
 class BalancedAug(Dataset):
-    """에폭마다 상품별로 per_class 장씩 증강 이미지를 뽑는다 (사진 수가 적은 상품도 공평하게)"""
+    """에폭마다 상품별로 per_class 장씩 증강 이미지를 뽑는다 (사진 수가 적은 상품도 공평하게)
+    extra(번개장터 실사진)가 있는 상품은 절반 확률로 실사진을 뽑고, 실사진은 배경 합성 없이 가볍게만 증강한다."""
 
-    def __init__(self, train, jans, per_class, bg_pool):
+    def __init__(self, train, jans, per_class, bg_pool, extra=None, p_real=0.5):
         self.train, self.jans, self.per = train, jans, per_class
+        self.extra, self.p_real = extra or {}, p_real
         self.idx = {j: i for i, j in enumerate(jans)}
         self.cache = {}
         self.aug = TrainAug(bg_pool)
+        self.aug_real = TrainAug(None, p_bg=0.0)
 
     def __len__(self):
         return len(self.jans) * self.per
@@ -55,6 +58,8 @@ class BalancedAug(Dataset):
 
     def __getitem__(self, i):
         j = self.jans[i // self.per]
+        if self.extra.get(j) and random.random() < self.p_real:
+            return self.aug_real(open_rgb(random.choice(self.extra[j]))), self.idx[j]
         p = random.choice(self.train[j])
         return self.aug(self._img(p)), self.idx[j]
 
@@ -103,6 +108,19 @@ def eval_set(net, pairs, jans, dev, P=None, use_head=True):
     return r
 
 
+def scan_extra(root, jans):
+    """dataset_real/<JAN>/*.jpg (의사 라벨 실사진)"""
+    out = {}
+    if root and os.path.isdir(root):
+        for j in os.listdir(root):
+            d = os.path.join(root, j)
+            if j in jans and os.path.isdir(d):
+                fs = [os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith(('.jpg', '.jpeg', '.png', '.webp'))]
+                if fs:
+                    out[j] = fs
+    return out
+
+
 def real_pairs(root, jans):
     if not root or not os.path.isdir(root):
         return []
@@ -118,6 +136,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--data', default='dataset')
     ap.add_argument('--real_test', default='test_real')
+    ap.add_argument('--extra', default='', help='추가 실사진 학습 데이터 폴더 (pseudo_label.py 결과, 예: dataset_real)')
+    ap.add_argument('--init', default='', help='이전 model.pt 에서 이어서 학습 (선택)')
     ap.add_argument('--out', default='model.pt')
     ap.add_argument('--epochs', type=int, default=30)
     ap.add_argument('--per_class', type=int, default=16, help='에폭당 상품별 증강 이미지 수')
@@ -138,9 +158,18 @@ def main():
     train, val = split(items)
     val_pairs = [(p, j) for j, ps in val.items() for p in ps]
     rp = real_pairs(args.real_test, set(jans))
+    extra = scan_extra(args.extra, set(jans))
     print(f'[data] 상품 {len(jans)}종, 학습 사진 {sum(map(len, train.values()))}장, 검증 {len(val_pairs)}장, 실사진 테스트 {len(rp)}장')
+    if extra:
+        print(f'[data] 추가 실사진 {sum(map(len, extra.values()))}장 ({len(extra)}종)')
 
     net = GoodsNet(len(jans), pretrained=not args.no_pretrained, backbone=args.backbone).to(dev)
+    if args.init:
+        ck0 = torch.load(args.init, map_location='cpu', weights_only=False)
+        if ck0['jans'] == jans:
+            net.load_state_dict(ck0['state_dict']); print(f'[init] {args.init} 에서 이어서 학습')
+        else:
+            print('[init] 상품 목록이 달라 무시')
     report = dict(backbone=args.backbone, n_classes=len(jans), args=vars(args))
 
     # ---- 1) 베이스라인: 학습 없이 프로토타입 최근접 ----
@@ -151,11 +180,12 @@ def main():
     print('[baseline] 사전학습 특징 + 최근접 프로토타입:', report['baseline'])
 
     # ---- 2) 파인튜닝 ----
-    with torch.no_grad():
-        net.weight.copy_(P0.to(dev))          # 헤드를 프로토타입으로 초기화하면 빨리 수렴
+    if not args.init:
+        with torch.no_grad():
+            net.weight.copy_(P0.to(dev))      # 헤드를 프로토타입으로 초기화하면 빨리 수렴
     net.freeze_except_last(args.unfreeze)
     bg_pool = [open_rgb(ps[0]).resize((256, 256)) for ps in list(train.values())[:120]]
-    ds = BalancedAug(train, jans, args.per_class, bg_pool)
+    ds = BalancedAug(train, jans, args.per_class, bg_pool, extra)
     dl = DataLoader(ds, batch_size=args.bs, shuffle=True, num_workers=args.workers, drop_last=True,
                     persistent_workers=args.workers > 0)
     params = [{'params': [net.weight], 'lr': args.lr_head},
