@@ -114,7 +114,7 @@
     <section id="about" class="about">
       <h2>안내</h2>
       <ul>
-        <li>가격은 <b>정품만 파는 판매처</b>의 정보만 보여줘요. 개인 거래 매물은 넣지 않았어요.</li>
+        <li>등록된 정품 판매처와 별도로 국내 검색 매물 및 메루카리 판매완료 시세를 보여줘요. 검색 매물은 정품 보증 대상이 아닙니다.</li>
         <li>일본 치이카와 마켓 가격은 공식몰이 보여주는 원화 환산가이며 해외배송비는 별도예요.</li>
         <li>가격과 재고는 바뀔 수 있으니 구매 전에 판매처에서 꼭 확인해 주세요.</li>
         <li>올린 사진은 상품 인식과 서비스 개선(모델 학습)에만 쓰여요.</li>
@@ -139,7 +139,7 @@
         <h4>정품 판매처 가격 <span class="muted small">낮은 순</span></h4>
         <ol id="d-offers" class="offers"></ol>
         <h3>국내 판매처와 중고 시세</h3>
-        <button id="d-prices" type="button">공식 상품명으로 가격 비교</button>
+        <button id="d-prices" type="button">국내 판매처·메루카리 다시 조회</button>
         <div id="price-results" aria-live="polite"></div>
         <div class="ext" id="d-ext"></div>
         <section class="product-chat" aria-labelledby="chat-title">
@@ -176,6 +176,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
