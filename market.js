@@ -12,7 +12,7 @@ export function distribution(prices,selected) {
 }
 export function analyzeOffer(offer,offers,sold,rate) {
   const others=offers.filter(x=>x!==offer && valid(x.price));
-  const rank=others.length ? Math.round(100*others.reduce((s,x)=>s+(x.price<offer.price?1:x.price===offer.price?.5:0),0)/others.length):null;
+  const rank=others.length ? Math.round(100*others.reduce((s,x)=>s+(x.price<offer.price?1:x.price===offer.price ? 0.5 : 0),0)/others.length):null;
   const refs=sold.filter(x=>valid(x.price)&& (offer.condition==="new" ? (x.conditionType==="new"||x.used===false&&x.conditionType==null) : offer.condition==="used" ? (x.conditionType==="used"||x.used===true&&x.conditionType==null):false)).map(x=>x.price).sort((a,b)=>a-b);
   const n=refs.length, medianJPY=n?(refs[Math.floor(n/2)]+refs[Math.floor((n-1)/2)])/2:null;
   const medianKRW=medianJPY!==null&&valid(rate)?Math.round(medianJPY*rate):null;
@@ -30,7 +30,7 @@ export function renderMarket(box,p,data){
   const offers=(data.offers||[]).filter(x=>safeURL(x.url)&&valid(x.price)).sort((a,b)=>a.price-b.price);
   const status=data.status||{};
   const jpURL="https://jp.mercari.com/search?keyword="+encodeURIComponent(p.name_ja)+"&status=sold_out";
-  const statusText=(key,rows,env)=>status[key]==="missing_key"?env+" 설정 필요":status[key]==="failed"||data[key]===null?"조회 실패":status[key]==="partial"?"일부 검색 실패 · "+rows.length+"건":rows.length+"건 확인";
+  const statusText=(key,rows,env)=>status[key]==="missing_key"?env+" 설정 필요":status[key]==="failed"||data[key]===null?"조회 실패":status[key]==="partial"?"일부 검색 또는 페이지 범위 제한 · "+rows.length+"건":rows.length+"건 확인";
   box.innerHTML='<p class="muted small">공식 상품명 기준 · JAN '+esc(p.jan)+' · '+esc(data.asOf||"")+'</p><h4>일본 메루카리 판매완료 시세</h4><p>'+esc(statusText("sold",sold,"SEARCHAPI_KEY"))+' · <a target="_blank" rel="noopener noreferrer" href="'+esc(jpURL)+'">메루카리 판매완료 검색 열기</a></p>';
   if(sold.length)box.insertAdjacentHTML("beforeend",'<details><summary>거래 근거 '+sold.length+'건 보기 (엔)</summary><ul class="market-links">'+sold.map(x=>'<li><a target="_blank" rel="noopener noreferrer" href="'+esc(safeURL(x.url))+'">'+esc(x.title||"판매완료 매물")+'</a> · ¥'+x.price.toLocaleString("ja-JP")+' · '+esc(x.condition||"상태 미확인")+'</li>').join("")+'</ul></details>');
   box.insertAdjacentHTML("beforeend",'<h4>국내 판매 상세페이지 리스트 ('+offers.length+'건)</h4><p class="muted small">검색 범위에서 확인한 매물 전체 · 배송비 제외 · 링크 선택 시 가격 분석 표시</p><p>'+esc(statusText("offers",offers,"FIRECRAWL_API_KEY"))+'</p>');
