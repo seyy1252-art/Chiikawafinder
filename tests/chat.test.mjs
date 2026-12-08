@@ -27,3 +27,22 @@ test('returns catalog price and link separately from generated answer', async ()
     assert.equal(res.data.source, 'demo');
   } finally { globalThis.fetch = original; }
 });
+
+test('recommends catalog alternatives for a subjective request', async () => {
+  const original = globalThis.fetch;
+  let prompt = '';
+  globalThis.fetch = async (_url, options) => {
+    prompt = JSON.parse(options.body).contents[0].parts[0].text;
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '이 상품들도 살펴보세요.' }] } }] }), { status: 200 });
+  };
+  try {
+    const res = await run('POST', { jan: '4571609408697', question: '얘보다 더 귀여운 거 없어?' });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.data.alternatives.length, 3);
+    assert.ok(res.data.alternatives.every(p => p.character === '치이카와' && p.jan !== '4571609408697'));
+    assert.match(prompt, /alternatives/);
+    const explicit = await run('POST', { jan: '4571609408697', question: '우사기 다른 상품 추천해줘' });
+    assert.ok(explicit.data.alternatives.length > 0);
+    assert.ok(explicit.data.alternatives.every(p => p.character === '우사기'));
+  } finally { globalThis.fetch = original; }
+});

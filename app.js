@@ -206,7 +206,7 @@
       ${p.official_url ? `<a href="${esc(p.official_url)}" target="_blank" rel="noopener">공식몰 상품 페이지</a>` : ""}`;
     $("#d-pick").hidden = !state.pickMode;
     syncFavBtn(p.jan);
-    $("#detail").showModal();
+    if (!$("#detail").open) $("#detail").showModal();
   }
 
   // ---------------- 업로드 ----------------
@@ -371,7 +371,22 @@
       const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jan, question }), signal: AbortSignal.timeout(30000) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "답변을 불러오지 못했어요.");
-      if (state.chatSession === session && $("#detail").open) addMessage(data.answer, "chat-assistant");
+      if (state.chatSession === session && $("#detail").open) {
+        addMessage(data.answer, "chat-assistant");
+        const matches = Array.isArray(data.alternatives) ? data.alternatives.filter(p => state.byJan.has(p.jan)).slice(0, 3) : [];
+        if (matches.length) {
+          const container = document.createElement("div");
+          container.className = "chat-recommendations";
+          for (const match of matches) {
+            const item = document.createElement("button");
+            item.type = "button"; item.className = "chat-recommendation";
+            item.textContent = match.name + (match.price_krw == null ? "" : " · " + won(match.price_krw) + "부터");
+            item.addEventListener("click", () => openDetail(match.jan));
+            container.append(item);
+          }
+          $("#chat-messages").append(container);
+        }
+      }
     } catch (err) {
       if (state.chatSession === session && $("#detail").open) addMessage(err.name === "TimeoutError" ? "응답 시간이 초과됐어요. 다시 시도해 주세요." : (err.message || "연결하지 못했어요. 다시 시도해 주세요."), "chat-error");
     } finally { button.disabled = false; button.textContent = "보내기"; }

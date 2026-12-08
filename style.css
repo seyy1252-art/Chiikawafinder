@@ -153,6 +153,9 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
 .chat-user { background: var(--pink-soft); }
 .chat-assistant { background: #fff; border: 1px solid var(--line); }
 .chat-error { background: #fff1ee; color: #8c3029; }
+.chat-recommendations { display: grid; gap: 6px; }
+.chat-recommendation { text-align: left; cursor: pointer; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; color: var(--ink); font: inherit; font-size: .88rem; }
+.chat-recommendation:hover, .chat-recommendation:focus-visible { border-color: var(--pink-deep); }
 .chat-form { margin-top: 10px; }
 .chat-label { display: block; font-size: .82rem; font-weight: 700; margin-bottom: 5px; }
 .chat-input-row { display: flex; gap: 8px; }
