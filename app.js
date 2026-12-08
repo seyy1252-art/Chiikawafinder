@@ -22,6 +22,7 @@
     searchId: null,
     pickMode: false,
     current: null,
+    chatSession: 0,
   };
 
   function toast(msg, ms = 2600) {
@@ -180,6 +181,9 @@
     const p = state.byJan.get(jan);
     if (!p) return;
     state.current = p;
+    state.chatSession++;
+    $("#chat-messages").replaceChildren();
+    $("#chat-question").value = "";
     $("#d-tag").textContent = `${p.character} · ${p.category}${p.is_preorder ? " · 예약상품" : ""}`;
     $("#d-name").textContent = p.name_ko;
     $("#d-name-ja").textContent = p.name_ja || "";
@@ -350,6 +354,28 @@
   $("#detail").addEventListener("click", (e) => { if (e.target.id === "detail") $("#detail").close(); });
   $("#d-pick").addEventListener("click", pickCurrent);
   $("#d-fav").addEventListener("click", () => state.current && toggleFav(state.current.jan));
+  $("#chat-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = $("#chat-question"), button = $("#chat-send");
+    const question = input.value.trim(), jan = state.current?.jan, session = state.chatSession;
+    if (!question || !jan || button.disabled) return;
+    const addMessage = (text, kind) => {
+      const item = document.createElement("p");
+      item.className = "chat-message " + kind;
+      item.textContent = text;
+      $("#chat-messages").append(item);
+    };
+    addMessage(question, "chat-user");
+    input.value = ""; button.disabled = true; button.textContent = "답변 중…";
+    try {
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jan, question }), signal: AbortSignal.timeout(30000) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "답변을 불러오지 못했어요.");
+      if (state.chatSession === session && $("#detail").open) addMessage(data.answer, "chat-assistant");
+    } catch (err) {
+      if (state.chatSession === session && $("#detail").open) addMessage(err.name === "TimeoutError" ? "응답 시간이 초과됐어요. 다시 시도해 주세요." : (err.message || "연결하지 못했어요. 다시 시도해 주세요."), "chat-error");
+    } finally { button.disabled = false; button.textContent = "보내기"; }
+  });
   document.querySelector(".tabs").addEventListener("click", (e) => {
     const t = e.target.closest(".tab"); if (!t) return;
     mine.tab = t.dataset.tab; renderMine();

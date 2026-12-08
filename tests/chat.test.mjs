@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import handler from '../api/chat.js';
+
+const run = async (method, body) => {
+  const res = { statusCode: 200, setHeader() {}, status(n) { this.statusCode = n; return this; }, json(data) { this.data = data; return this; } };
+  await handler({ method, body }, res);
+  return res;
+};
+
+test('validates method, input, and unknown product', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  assert.equal((await run('GET', {})).statusCode, 405);
+  assert.equal((await run('POST', { jan: 'x', question: '질문' })).statusCode, 400);
+  assert.equal((await run('POST', { jan: '12345678', question: '질문' })).statusCode, 404);
+});
+
+test('returns catalog price and link separately from generated answer', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '테스트 응답' }] } }] }), { status: 200 });
+  try {
+    const res = await run('POST', { jan: '4571609408697', question: '가격은?' });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.data.answer, '테스트 응답');
+    assert.equal(res.data.offers[0].price_krw, 19200);
+    assert.match(res.data.offers[0].url, /^https:\/\//);
+    assert.equal(res.data.source, 'demo');
+  } finally { globalThis.fetch = original; }
+});
