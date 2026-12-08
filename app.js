@@ -1,3 +1,4 @@
+import { renderMarket } from "./market.js";
 /* 치이카와 굿즈 찾기 · 초판
  * 흐름: 사진 업로드 -> (Supabase Storage 저장) -> /api/classify 로 모델 호출 -> 후보 표시
  *       -> 상품 상세에서 정품 판매처 가격을 낮은 순으로 보여줌
@@ -130,6 +131,7 @@
       p.images = (Array.isArray(p.images) ? p.images : []).map(fixUrl);
       p.offers = (p.offers || []).slice().sort((a, b) => a.price_krw - b.price_krw);
       p.min_price = p.offers.length ? p.offers[0].price_krw : null;
+      p.jan = String(p.jan);
       state.byJan.set(p.jan, p);
     });
     state.products = rows;
@@ -178,53 +180,25 @@
 
   // ---------------- 상세 ----------------
   let priceRequest = 0;
-  $("#d-prices").addEventListener("click", async () => {
-    const request = ++priceRequest;
+  async function loadMarketPrices() {
     const p = state.current;
-    const box = $("#price-results");
-    const button = $("#d-prices");
+    if (!p) return;
+    const request = ++priceRequest, box = $("#price-results"), button = $("#d-prices");
     button.disabled = true;
-    box.textContent = "메루카리 판매완료가를 먼저 조회하고 있어요.";
+    box.textContent = "국내 상세페이지 및 메루카리 판매완료가 조회 중…";
     try {
-      const response = await fetch("/api/prices?jan=" + encodeURIComponent(p.jan));
+      const response = await fetch("/api/prices?jan=" + encodeURIComponent(p.jan), {signal: AbortSignal.timeout(55000)});
       const data = await response.json();
       if (request !== priceRequest) return;
       if (!response.ok) throw new Error(data.error || "시세 조회 실패");
-      const sold = data.sold || [];
-      box.innerHTML = `<p>메루카리 · ${data.sold === null ? "조회 실패" : "상품명 일치 판매완료 " + sold.length + "건"} · <a target="_blank" rel="noopener" href="https://jp.mercari.com/search?keyword=${encodeURIComponent(p.name_ja)}&amp;status=sold_out">공식명 검색</a></p>`;
-      if (!data.offers?.length) {
-        box.append(data.offers === null ? "국내 조회 실패" : "동일 옵션과 가격이 확인된 국내 매물이 없습니다.");
-        return;
-      }
-      const bins = new Map();
-      for (const o of data.offers) {
-        const low = Math.floor(o.price / 10000) * 10000;
-        bins.set(low,(bins.get(low) || 0) + 1);
-      }
-      box.insertAdjacentHTML("beforeend", `<table><caption>국내 판매호가 분포 · 배송비 제외</caption><tbody>${[...bins].map(([low,n]) => `<tr><th>${won(low)} 이상 ~ ${won(low+10000)} 미만</th><td>${n}건</td></tr>`).join("")}</tbody></table>`);
-      const detail = document.createElement("p");
-      for (const o of data.offers) {
-        const select = document.createElement("button");
-        select.textContent = o.shop + " · " + won(o.price);
-        select.onclick = () => {
-          const others = data.offers.filter(x => x !== o);
-          const rank = xs => xs.length ? Math.round(100 * xs.reduce((sum,x) => sum + (x.price < o.price ? 1 : x.price === o.price ? 0.5 : 0),0)/xs.length) + "백분위 (" + xs.length + "건)" : "비교 표본 없음";
-          const refs = sold.filter(x => o.condition === "used" ? x.used : o.condition === "new" ? !x.used : false).sort((a,b)=>a.price-b.price);
-          const mid = Math.floor(refs.length/2);
-          const median = refs.length ? (refs[mid].price + refs[Math.floor((refs.length-1)/2)].price)/2 : 0;
-          const ratio = median && data.rate ? o.price/(median*data.rate) : null;
-          const label = ratio === null || refs.length < 5 ? "판단 보류" : ratio <= 0.5 ? "저가 주의 높음" : ratio <= 0.7 ? "저가 주의" : "저가 경고 기준 이상";
-          detail.innerHTML = `국내 전체 ${rank(others)} · 국내 중고 ${rank(others.filter(x=>x.condition==="used"))}<br>메루카리 동일 상태 중앙값 ${median ? median.toLocaleString()+"엔 ("+refs.length+"건)" : "자료 부족"} · ${ratio === null ? "원화 비교 불가" : "기준가의 "+(ratio*100).toFixed(1)+"% · 환율 기준 "+esc(data.date)}<br>가격 적합성 · ${label} <a href="${esc(o.url)}" target="_blank" rel="noopener">판매 페이지 열기</a>`;
-        };
-        box.append(select);
-      }
-      box.append(detail);
+      renderMarket(box, p, data);
     } catch (err) {
-      if (request === priceRequest) box.textContent = err.message;
+      if (request === priceRequest) box.textContent = err.name === "TimeoutError" ? "조회 시간 초과. 다시 조회해 주세요." : (err.message || "시세 조회 실패");
     } finally {
       if (request === priceRequest) button.disabled = false;
     }
-  });
+  }
+  $("#d-prices").addEventListener("click", loadMarketPrices);
   function openDetail(jan) {
     const p = state.byJan.get(jan);
     if (!p) return;
@@ -258,6 +232,7 @@
     $("#d-pick").hidden = !state.pickMode;
     syncFavBtn(p.jan);
     if (!$("#detail").open) $("#detail").showModal();
+    void loadMarketPrices();
   }
 
   // ---------------- 업로드 ----------------
@@ -343,20 +318,23 @@
   function showResult(res) {
     $("#result").hidden = false;
     state.pickMode = true;
-    const cands = (res.candidates || []).map((c) => ({ p: state.byJan.get(c.jan), score: c.score })).filter((c) => c.p);
+    const cands = (res.candidates || []).map((c) => ({ p: state.byJan.get(String(c.jan)), score: Number(c.score) })).filter((c) => c.p && Number.isFinite(c.score)).sort((a,b)=>b.score-a.score);
     if (state.searchId) updateHist(state.searchId, { candidates: cands.map((c) => ({ jan: c.p.jan, score: c.score })) });
     if (res.ready && cands.length) {
-      $("#result-sub").textContent = "맞는 상품을 눌러 정품 최저가를 확인하세요.";
+      const top = cands[0];
+      $("#result-sub").textContent = "최고 일치 후보: " + top.p.name_ko + " · JAN " + top.p.jan + " · 모델 점수 " + (100*top.score).toFixed(1) + "%. 자동으로 시세를 조회합니다. 다른 상품이면 아래 후보를 선택하세요.";
       $("#candidates").innerHTML = cands.slice(0, 3).map((c) => cardHTML(c.p, { score: c.score })).join("");
+      // 자동 선택은 사용자 검증 라벨이 아니다. 기존 확인 버튼으로만 피드백 저장.
+      openDetail(top.p.jan);
     } else {
       $("#result-sub").textContent = "";
       $("#candidates").innerHTML = `<div class="notice" style="grid-column:1/-1">
-        <b>AI 상품 인식은 준비 중이에요</b>
+        <b>AI 상품 인식 결과를 가져오지 못했어요.</b> ${esc(res.reason || "")}
         아래 전체 굿즈에서 같은 상품을 골라주시면 정품 최저가를 보여드릴게요. 고른 결과는 인식 모델을 학습하는 데 쓰여요.
       </div>`;
       setTimeout(() => $("#catalog").scrollIntoView({ behavior: "smooth" }), 400);
     }
-    $("#result").scrollIntoView({ behavior: "smooth" });
+    if (!$("#detail").open) $("#result").scrollIntoView({ behavior: "smooth" });
   }
 
   async function pickCurrent() {
