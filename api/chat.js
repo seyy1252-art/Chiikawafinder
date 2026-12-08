@@ -26,7 +26,8 @@ export default async function handler(req, res) {
   }
   const key = process.env.GEMINI_API_KEY;
   const model = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
-  if (!key || !/^[a-zA-Z0-9._-]+$/.test(model)) return res.status(503).json({ error: '챗봇 설정을 확인해 주세요.' });
+  if (!key) return res.status(503).json({ error: 'Preview 서버에 GEMINI_API_KEY가 설정되지 않았어요.' });
+  if (!/^[a-zA-Z0-9._-]+$/.test(model)) return res.status(503).json({ error: 'GEMINI_MODEL 설정 형식을 확인해 주세요. 모델 이름만 입력해야 해요.' });
   try {
     const { product, source } = await lookupProduct(jan);
     if (!product) return res.status(404).json({ error: '상품을 찾을 수 없습니다.' });
