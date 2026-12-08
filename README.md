@@ -99,3 +99,8 @@ from products where jan = '4571609380290';
 서버 환경 변수: `GEMINI_API_KEY`, `GEMINI_MODEL` (예: `gemini-3.1-flash-lite`). 브라우저와 같은 `config.js`의 공개 Supabase URL과 anon 키로 상품을 조회하고, 설정이 없으면 데모 카탈로그를 사용한다. 사용자 질문과 상품 정보가 Google로 전송되므로 개인 정보 입력을 피한다. 키는 서버에만 보관한다.
 
 로컬 검사: `node --test tests/chat.test.mjs`. 공개 운영 전에는 사용자별 요청 제한, 사용량·비용 모니터링과 데이터 처리 정책을 마련해야 한다. 현재 API에 분산 요청 제한이 없으므로 Preview 테스트용으로만 사용한다.
+
+## JAN 자동 시세 분석
+사진 인식 결과 중 카탈로그에 있는 최고 점수 JAN을 자동으로 선택하여 상세 화면 및 `/api/prices?jan=...`를 실행한다. 사용자 확인은 별도로 유지한다. 국내 5개 검색어별 최대 20개 상세페이지 후보를 조회하고 정확한 단품·가격·국내 판매 여부가 확인된 링크를 중복 제거한다. 검색 인덱스 및 접근 가능한 페이지 범위이며 인터넷 전체를 보장하지 않는다. 일본 메루카리 판매완료 표본은 첫 페이지를 조회하며 추가 페이지가 있으면 부분 결과로 표시한다. 국내 링크 선택 시 분포 구간과 백분위, 동일 상태의 일본 거래가 중앙값 대비 비율을 표시한다. 5건 미만 또는 환율/상태 미확인은 판단 보류. 50%, 70%는 임시 가격 경고 규칙이며 가품 확률이 아니다.
+Vercel Settings > Environment Variables에 `SEARCHAPI_KEY` (SearchAPI), `FIRECRAWL_API_KEY` (Firecrawl), 기존 `MODEL_ENDPOINT` (/predict 포함)를 설정하고 Redeploy한다. API 키가 하나 없더라도 다른 조회는 독립 실행된다. 공개 운영 전 API 비용 제한/요청 제한 및 실제 판매페이지 추출 검증 필요.
+테스트: `node --test tests/market.test.mjs tests/chat.test.mjs`.
