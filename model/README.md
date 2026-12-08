@@ -113,6 +113,26 @@ POST /risk {"jan": "(선택)", "title": "...", "price": 15000, "image_urls": ["h
 이유 문장은 LightGBM의 특징별 기여도(SHAP 값, `pred_contrib`)가 큰 순서로 만든다.
 화면에는 "가품"이라는 단어를 쓰지 않고 "확인이 필요한 신호"로 표현한다.
 
+## 베이스라인 비교 (ResNet18 vs 우리 모델)
+
+"평범하게 만들었으면 이 정도였는데, 우리 모델은 이만큼 낫다"를 보여주는 실험이다.
+베이스라인은 ImageNet 사전학습 ResNet18 + Linear 헤드 + CrossEntropy + 기본 증강(자르기, 뒤집기, 색)이다.
+데이터, 학습/검증 분할(같은 시드), 에폭 수, 에폭당 이미지 수, 배치 크기, 평가 전처리는 우리 모델과 똑같이 맞췄다.
+
+```bash
+# 1) ResNet18 베이스라인 학습 (GPU 10~20분)
+python baseline_resnet18.py --data dataset --real_test test_real --epochs 30
+
+# 2) 같은 사진으로 두 모델 비교 -> comparison.csv, comparison.png, comparison_photos.csv
+python compare_models.py --ours model.pt --baseline resnet18_baseline.pt --data dataset --test test_real
+
+# 3) (선택) 중간 단계: ResNet18 + 우리 증강·코사인 헤드. 차이가 백본 덕인지 학습 방법 덕인지 나눠 보여줄 수 있다
+python train.py --data dataset --real_test test_real --backbone resnet18 --unfreeze 0 --lr_backbone 1e-4 --out resnet18_ours.pt
+```
+
+`test_real`(사람이 정답을 확인한 실사진)이 있어야 차이가 제대로 보인다. 공식 사진(val)은 학습 사진과 비슷해서 두 모델 다 점수가 높게 나온다.
+`dataset_real`(의사 라벨 사진)은 우리 모델이 고른 사진이라 평가에 쓰면 우리 모델에 유리하게 기울어진다. 평가에는 쓰지 않는다.
+
 ## 사이트에 연결하기
 
 `server.py`는 사이트 `api/classify.js`가 기대하는 형식으로 응답합니다.
