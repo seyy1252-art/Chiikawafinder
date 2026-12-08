@@ -39,7 +39,7 @@ export default async function handler(req, res) {
     // 2) 모델 호출
     const m = await fetch(MODEL_ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(MODEL_API_KEY ? { Authorization: `Bearer ${MODEL_API_KEY}` } : {}) },
+      headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "1", ...(MODEL_API_KEY ? { Authorization: `Bearer ${MODEL_API_KEY}` } : {}) },
       body: JSON.stringify(payload),
     });
     if (!m.ok) throw new Error("model " + m.status);
