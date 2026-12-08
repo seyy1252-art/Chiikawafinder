@@ -46,3 +46,22 @@ test('recommends catalog alternatives for a subjective request', async () => {
     assert.ok(explicit.data.alternatives.every(p => p.character === '우사기'));
   } finally { globalThis.fetch = original; }
 });
+
+test('logs only stage and upstream status on catalog failure', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalError = console.error;
+  const logs = [];
+  process.env.SUPABASE_URL = 'https://example.test';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'private-test-key';
+  globalThis.fetch = async () => new Response('', {status: 401});
+  console.error = (...args) => logs.push(args.join(' '));
+  try {
+    const res = await run('POST', { jan: '4571609408697', question: '가격?' });
+    assert.equal(res.statusCode, 503);
+    assert.ok(logs.some(line => line.includes('product_lookup') && line.includes('401')));
+    assert.ok(logs.every(line => !line.includes('private-test-key') && !line.includes('가격?')));
+  } finally {
+    globalThis.fetch = originalFetch; console.error = originalError;
+    delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  }
+});
