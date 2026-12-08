@@ -13,3 +13,7 @@ risk_ctx.npz
 risk_model.joblib
 risk_importance.png
 label.html
+resnet18_baseline.pt
+comparison*.csv
+comparison.json
+comparison.png
