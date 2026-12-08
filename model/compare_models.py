@@ -36,8 +36,8 @@ def load_baseline(path, dev):
     net = build(len(ck['jans']), pretrained=False)
     net.load_state_dict(ck['state_dict']); net.eval().to(dev)
 
-    def score(x):
-        return net(x).float().softmax(1) + net(torch.flip(x, dims=[3])).float().softmax(1)
+    def score(x):          # 베이스라인은 TTA 없이 사진 그대로 1번만 추론
+        return net(x).float().softmax(1)
     return ck, net, score
 
 

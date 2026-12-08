@@ -26,6 +26,7 @@ export default async function handler(req, res) {
         method: "POST",
         headers: { Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`, apikey: SUPABASE_SERVICE_ROLE_KEY, "Content-Type": "application/json" },
         body: JSON.stringify({ expiresIn: 300 }),
+        signal: AbortSignal.timeout(10000),
       });
       const j = await r.json();
       if (!j.signedURL) throw new Error("signed url 발급 실패");
@@ -41,6 +42,7 @@ export default async function handler(req, res) {
       method: "POST",
       headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "1", ...(MODEL_API_KEY ? { Authorization: `Bearer ${MODEL_API_KEY}` } : {}) },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(30000),   // 모델 서버(노트북)가 꺼져 있거나 잠들면 30초 뒤 포기
     });
     if (!m.ok) throw new Error("model " + m.status);
     const out = await m.json();

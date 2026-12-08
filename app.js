@@ -22,6 +22,7 @@
     searchId: null,
     pickMode: false,
     current: null,
+    chatSession: 0,
   };
 
   function toast(msg, ms = 2600) {
@@ -231,6 +232,9 @@
     priceRequest++;
     $("#price-results").replaceChildren();
     $("#d-prices").disabled = false;
+    state.chatSession++;
+    $("#chat-messages").replaceChildren();
+    $("#chat-question").value = "";
     $("#d-tag").textContent = `${p.character} · ${p.category}${p.is_preorder ? " · 예약상품" : ""}`;
     $("#d-name").textContent = p.name_ko;
     $("#d-name-ja").textContent = p.name_ja || "";
@@ -253,7 +257,7 @@
       ${p.official_url ? `<a href="${esc(p.official_url)}" target="_blank" rel="noopener">공식몰 상품 페이지</a>` : ""}`;
     $("#d-pick").hidden = !state.pickMode;
     syncFavBtn(p.jan);
-    $("#detail").showModal();
+    if (!$("#detail").open) $("#detail").showModal();
   }
 
   // ---------------- 업로드 ----------------
@@ -297,6 +301,8 @@
   }
   function hideLoading() { clearInterval(loadingTimer); $("#loading").hidden = true; }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // 네트워크가 멈춰도 대기 화면이 끝없이 돌지 않게 시간 제한
+  const withTimeout = (p, ms) => Promise.race([p, sleep(ms).then(() => ({ error: new Error("timeout") }))]);
 
   async function findGoods() {
     if (!state.file) return;
@@ -313,16 +319,16 @@
       let imagePath = null;
       if (sb) {
         imagePath = `${new Date().toISOString().slice(0, 10)}/${state.searchId}.jpg`;
-        const up = await sb.storage.from("uploads").upload(imagePath, blob, { contentType: "image/jpeg" });
+        const up = await withTimeout(sb.storage.from("uploads").upload(imagePath, blob, { contentType: "image/jpeg" }), 15000);
         if (up.error) { console.warn(up.error); imagePath = null; }
-        const ins = await sb.from("searches").insert({ id: state.searchId, image_path: imagePath });
+        const ins = await withTimeout(sb.from("searches").insert({ id: state.searchId, image_path: imagePath }), 8000);
         if (ins.error) console.warn(ins.error);
       }
       let res = { ready: false };
       try {
         const body = imagePath ? { search_id: state.searchId, image_path: imagePath }
                                : { search_id: state.searchId, image_base64: await blobToB64(blob) };
-        const r = await fetch("/api/classify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const r = await fetch("/api/classify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(45000) });
         if (r.ok) res = await r.json();
       } catch (e) { console.warn("classify 호출 실패", e); }
       await minWait;
@@ -401,6 +407,43 @@
   $("#detail").addEventListener("click", (e) => { if (e.target.id === "detail") $("#detail").close(); });
   $("#d-pick").addEventListener("click", pickCurrent);
   $("#d-fav").addEventListener("click", () => state.current && toggleFav(state.current.jan));
+  $("#chat-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = $("#chat-question"), button = $("#chat-send");
+    const question = input.value.trim(), jan = state.current?.jan, session = state.chatSession;
+    if (!question || !jan || button.disabled) return;
+    const addMessage = (text, kind) => {
+      const item = document.createElement("p");
+      item.className = "chat-message " + kind;
+      item.textContent = text;
+      $("#chat-messages").append(item);
+    };
+    addMessage(question, "chat-user");
+    input.value = ""; button.disabled = true; button.textContent = "답변 중…";
+    try {
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jan, question }), signal: AbortSignal.timeout(30000) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "답변을 불러오지 못했어요.");
+      if (state.chatSession === session && $("#detail").open) {
+        addMessage(data.answer, "chat-assistant");
+        const matches = Array.isArray(data.alternatives) ? data.alternatives.filter(p => state.byJan.has(p.jan)).slice(0, 3) : [];
+        if (matches.length) {
+          const container = document.createElement("div");
+          container.className = "chat-recommendations";
+          for (const match of matches) {
+            const item = document.createElement("button");
+            item.type = "button"; item.className = "chat-recommendation";
+            item.textContent = match.name + (match.price_krw == null ? "" : " · " + won(match.price_krw) + "부터");
+            item.addEventListener("click", () => openDetail(match.jan));
+            container.append(item);
+          }
+          $("#chat-messages").append(container);
+        }
+      }
+    } catch (err) {
+      if (state.chatSession === session && $("#detail").open) addMessage(err.name === "TimeoutError" ? "응답 시간이 초과됐어요. 다시 시도해 주세요." : (err.message || "연결하지 못했어요. 다시 시도해 주세요."), "chat-error");
+    } finally { button.disabled = false; button.textContent = "보내기"; }
+  });
   document.querySelector(".tabs").addEventListener("click", (e) => {
     const t = e.target.closest(".tab"); if (!t) return;
     mine.tab = t.dataset.tab; renderMine();
