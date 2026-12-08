@@ -4,3 +4,4 @@
 .vercel
 node_modules
 .DS_Store
+llm/evaluation_results.local.json
