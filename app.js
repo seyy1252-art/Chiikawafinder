@@ -177,10 +177,61 @@
   }
 
   // ---------------- 상세 ----------------
+  let priceRequest = 0;
+  $("#d-prices").addEventListener("click", async () => {
+    const request = ++priceRequest;
+    const p = state.current;
+    const box = $("#price-results");
+    const button = $("#d-prices");
+    button.disabled = true;
+    box.textContent = "메루카리 판매완료가를 먼저 조회하고 있어요.";
+    try {
+      const response = await fetch("/api/prices?jan=" + encodeURIComponent(p.jan));
+      const data = await response.json();
+      if (request !== priceRequest) return;
+      if (!response.ok) throw new Error(data.error || "시세 조회 실패");
+      const sold = data.sold || [];
+      box.innerHTML = `<p>메루카리 · ${data.sold === null ? "조회 실패" : "상품명 일치 판매완료 " + sold.length + "건"} · <a target="_blank" rel="noopener" href="https://jp.mercari.com/search?keyword=${encodeURIComponent(p.name_ja)}&amp;status=sold_out">공식명 검색</a></p>`;
+      if (!data.offers?.length) {
+        box.append(data.offers === null ? "국내 조회 실패" : "동일 옵션과 가격이 확인된 국내 매물이 없습니다.");
+        return;
+      }
+      const bins = new Map();
+      for (const o of data.offers) {
+        const low = Math.floor(o.price / 10000) * 10000;
+        bins.set(low,(bins.get(low) || 0) + 1);
+      }
+      box.insertAdjacentHTML("beforeend", `<table><caption>국내 판매호가 분포 · 배송비 제외</caption><tbody>${[...bins].map(([low,n]) => `<tr><th>${won(low)} 이상 ~ ${won(low+10000)} 미만</th><td>${n}건</td></tr>`).join("")}</tbody></table>`);
+      const detail = document.createElement("p");
+      for (const o of data.offers) {
+        const select = document.createElement("button");
+        select.textContent = o.shop + " · " + won(o.price);
+        select.onclick = () => {
+          const others = data.offers.filter(x => x !== o);
+          const rank = xs => xs.length ? Math.round(100 * xs.reduce((sum,x) => sum + (x.price < o.price ? 1 : x.price === o.price ? 0.5 : 0),0)/xs.length) + "백분위 (" + xs.length + "건)" : "비교 표본 없음";
+          const refs = sold.filter(x => o.condition === "used" ? x.used : o.condition === "new" ? !x.used : false).sort((a,b)=>a.price-b.price);
+          const mid = Math.floor(refs.length/2);
+          const median = refs.length ? (refs[mid].price + refs[Math.floor((refs.length-1)/2)].price)/2 : 0;
+          const ratio = median && data.rate ? o.price/(median*data.rate) : null;
+          const label = ratio === null || refs.length < 5 ? "판단 보류" : ratio <= 0.5 ? "저가 주의 높음" : ratio <= 0.7 ? "저가 주의" : "저가 경고 기준 이상";
+          detail.innerHTML = `국내 전체 ${rank(others)} · 국내 중고 ${rank(others.filter(x=>x.condition==="used"))}<br>메루카리 동일 상태 중앙값 ${median ? median.toLocaleString()+"엔 ("+refs.length+"건)" : "자료 부족"} · ${ratio === null ? "원화 비교 불가" : "기준가의 "+(ratio*100).toFixed(1)+"% · 환율 기준 "+esc(data.date)}<br>가격 적합성 · ${label} <a href="${esc(o.url)}" target="_blank" rel="noopener">판매 페이지 열기</a>`;
+        };
+        box.append(select);
+      }
+      box.append(detail);
+    } catch (err) {
+      if (request === priceRequest) box.textContent = err.message;
+    } finally {
+      if (request === priceRequest) button.disabled = false;
+    }
+  });
   function openDetail(jan) {
     const p = state.byJan.get(jan);
     if (!p) return;
     state.current = p;
+    priceRequest++;
+    $("#price-results").replaceChildren();
+    $("#d-prices").disabled = false;
     state.chatSession++;
     $("#chat-messages").replaceChildren();
     $("#chat-question").value = "";
