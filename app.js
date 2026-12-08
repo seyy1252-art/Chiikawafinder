@@ -250,6 +250,8 @@
   }
   function hideLoading() { clearInterval(loadingTimer); $("#loading").hidden = true; }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // 네트워크가 멈춰도 대기 화면이 끝없이 돌지 않게 시간 제한
+  const withTimeout = (p, ms) => Promise.race([p, sleep(ms).then(() => ({ error: new Error("timeout") }))]);
 
   async function findGoods() {
     if (!state.file) return;
@@ -266,16 +268,16 @@
       let imagePath = null;
       if (sb) {
         imagePath = `${new Date().toISOString().slice(0, 10)}/${state.searchId}.jpg`;
-        const up = await sb.storage.from("uploads").upload(imagePath, blob, { contentType: "image/jpeg" });
+        const up = await withTimeout(sb.storage.from("uploads").upload(imagePath, blob, { contentType: "image/jpeg" }), 15000);
         if (up.error) { console.warn(up.error); imagePath = null; }
-        const ins = await sb.from("searches").insert({ id: state.searchId, image_path: imagePath });
+        const ins = await withTimeout(sb.from("searches").insert({ id: state.searchId, image_path: imagePath }), 8000);
         if (ins.error) console.warn(ins.error);
       }
       let res = { ready: false };
       try {
         const body = imagePath ? { search_id: state.searchId, image_path: imagePath }
                                : { search_id: state.searchId, image_base64: await blobToB64(blob) };
-        const r = await fetch("/api/classify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const r = await fetch("/api/classify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(45000) });
         if (r.ok) res = await r.json();
       } catch (e) { console.warn("classify 호출 실패", e); }
       await minWait;
