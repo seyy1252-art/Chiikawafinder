@@ -1,14 +1,15 @@
 // Preview prototype: POST { jan, question }. Prices and links come from the catalog.
 import { readFile } from 'node:fs/promises';
+import '../config.js';
 
 async function lookupProduct(jan) {
-  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
-  if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+  const { SUPABASE_URL, SUPABASE_ANON_KEY } = globalThis.APP_CONFIG || {};
+  if (SUPABASE_URL && SUPABASE_ANON_KEY) {
     const url = new URL('/rest/v1/products', SUPABASE_URL);
     url.searchParams.set('jan', `eq.${jan}`);
     url.searchParams.set('select', 'jan,name_ko,character,category,official_url,offers(shop,price_krw,url,in_stock,is_official,note,updated_at)');
     url.searchParams.set('limit', '1');
-    const response = await fetch(url, { headers: { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` }, signal: AbortSignal.timeout(8000) });
+    const response = await fetch(url, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) { console.error('chat_upstream_failure', JSON.stringify({ stage: 'product_lookup', status: response.status })); throw new Error('catalog_unavailable'); }
     const rows = await response.json();
     return { product: rows[0] || null, source: 'supabase' };
@@ -29,12 +30,13 @@ async function findAlternatives(product, question, source) {
   const character = requestedCharacter || product.character;
   let products;
   if (source === 'supabase') {
-    const url = new URL('/rest/v1/products', process.env.SUPABASE_URL);
+    const { SUPABASE_URL, SUPABASE_ANON_KEY } = globalThis.APP_CONFIG;
+    const url = new URL('/rest/v1/products', SUPABASE_URL);
     url.searchParams.set('character', `eq.${character}`);
     url.searchParams.set('select', 'jan,name_ko,character,category,image_url,offers(price_krw)');
     url.searchParams.set('order', 'jan.asc');
     url.searchParams.set('limit', '1000');
-    const response = await fetch(url, { headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}` }, signal: AbortSignal.timeout(8000) });
+    const response = await fetch(url, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) { console.error('chat_upstream_failure', JSON.stringify({ stage: 'alternative_lookup', status: response.status })); throw new Error('catalog_unavailable'); }
     products = await response.json();
   } else {

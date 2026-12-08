@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler from '../api/chat.js';
 
+globalThis.APP_CONFIG = {};
+
 const run = async (method, body) => {
   const res = { statusCode: 200, setHeader() {}, status(n) { this.statusCode = n; return this; }, json(data) { this.data = data; return this; } };
   await handler({ method, body }, res);
@@ -51,8 +53,7 @@ test('logs only stage and upstream status on catalog failure', async () => {
   const originalFetch = globalThis.fetch;
   const originalError = console.error;
   const logs = [];
-  process.env.SUPABASE_URL = 'https://example.test';
-  process.env.SUPABASE_SERVICE_ROLE_KEY = 'private-test-key';
+  globalThis.APP_CONFIG = { SUPABASE_URL: 'https://example.test', SUPABASE_ANON_KEY: 'private-test-key' };
   globalThis.fetch = async () => new Response('', {status: 401});
   console.error = (...args) => logs.push(args.join(' '));
   try {
@@ -62,6 +63,6 @@ test('logs only stage and upstream status on catalog failure', async () => {
     assert.ok(logs.every(line => !line.includes('private-test-key') && !line.includes('가격?')));
   } finally {
     globalThis.fetch = originalFetch; console.error = originalError;
-    delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    globalThis.APP_CONFIG = {};
   }
 });
