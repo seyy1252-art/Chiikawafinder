@@ -35,26 +35,15 @@ export function histogram(prices,selected){
 
 export function distribution(prices,selected){return histogram(prices,selected).bins;}
 
-export function analyzeOffer(offer,offers,sold,rate){
-  const kr=summary(offers.map(x=>x.price)),jp=summary(sold.map(x=>x.price));
+export function analyzeOffer(offer,offers){
+  const kr=summary(offers.map(x=>x.price));
   const others=offers.filter(x=>x!==offer&&(!offer.url||x.url!==offer.url)&&valid(x.price));
   const lower=others.filter(x=>x.price<offer.price).length,ties=others.filter(x=>x.price===offer.price).length;
   const rank=others.length?100*(lower+0.5*ties)/others.length:null;
-  const same=sold.filter(x=>["new","used"].includes(offer.condition)&&x.conditionType===offer.condition);
-  const ref=summary(same.map(x=>x.price)),converted=valid(rate)&&jp.n?jp.mean*rate:null;
-  const sameConverted=valid(rate)&&ref.n?ref.mean*rate:null;
   const domesticRatio=kr.median?offer.price/kr.median:null;
-  const japanRatio=converted?offer.price/converted:null;
-  const sameRatio=sameConverted?offer.price/sameConverted:null;
   const position=rank===null?"비교 표본 없음":rank<=10?"저가 꼬리 (하위 10%)":rank<=25?"저가 구간":rank>=90?"고가 꼬리 (상위 10%)":rank>=75?"고가 구간":"중앙 구간";
   const domesticMessage=rank===null?"국내 비교 매물이 부족해 가격 위치를 판단할 수 없어요.":rank<=25?"국내 수집 매물 중 싼 편이에요.":rank>=75?"국내 수집 매물 중 비싼 편이에요.":"국내 수집 매물의 중간 가격대에 있어요.";
-  let label="판단 보류",message="동일 상태의 일본 판매완료 표본 5건 이상과 환율이 있어야 저가 경고를 판단해요.";
-  if(ref.n>=5&&sameRatio!==null){
-    if(sameRatio<=0.5){label="저가 주의 높음";message="가격이 동일 상태의 일본 거래 평균가보다 지나치게 낮아요. 실물 사진, 택, 판매자 이력을 확인해 보세요.";}
-    else if(sameRatio<=0.7){label="저가 주의";message="동일 상태의 일본 거래 평균가보다 싼 편이에요. 판매 조건과 정품 근거를 확인해 보세요.";}
-    else {label="저가 경고 기준 이상";message="일본 거래 평균가 기준 저가 경고는 없어요. 정품을 보장하는 것은 아니에요.";}
-  }
-  return {kr,jp,ref,rank,lower,ties,domesticCount:others.length,position,domesticMessage,domesticRatio,japanRatio,sameRatio,converted,sameConverted,label,message};
+  return {kr,rank,lower,ties,domesticCount:others.length,position,domesticMessage,domesticRatio};
 }
 
 function percent(n){return n==null?"—":(Math.round(n*10)/10).toLocaleString("ko-KR")+"%";}
@@ -134,15 +123,11 @@ export function renderMarket(box,p,data){
     const index=ordered.indexOf(offer),number=index+1;
     [...list.querySelectorAll(".market-row")].forEach((row,i)=>{row.classList.toggle("is-selected",i===index);row.querySelector("button").setAttribute("aria-pressed",String(i===index));});
     graph.innerHTML=chartMarkup(offers,offer,number);
-    const a=analyzeOffer(offer,offers,usingHistorical?[]:sold,rate);
-    const tone=a.label==="저가 주의 높음"?"high":a.label==="저가 주의"?"warn":a.label==="판단 보류"?"pending":"neutral";
+    const a=analyzeOffer(offer,offers);
     detail.innerHTML=`<div class="market-heading"><h4>선택한 판매처 분석</h4><span class="market-pill">#${number}</span></div>
       <p class="market-selected-title">${esc(offer.title||offer.shop)}</p><p class="market-big">${won(offer.price)} <span>${esc(offer.shop)} · ${conditionText(offer.condition)} · ${esc(sourceLabel(offer.source))}</span></p>
       <a class="btn ghost market-open" href="${esc(safeURL(offer.url))}" target="_blank" rel="noopener noreferrer">이 판매처 상세페이지 열기 ↗</a>
-      <div class="market-explain"><span>국내 가격 위치</span><b>${a.rank===null?"표본 부족":percent(a.rank)+" 백분위 · "+a.position}</b><p>${esc(a.domesticMessage)}</p><p class="small">${esc(comparison(a.domesticRatio,"국내 중앙값"))}</p><p class="muted small">다른 ${usingHistorical?"과거 수집":"국내"} 매물 ${a.domesticCount}건 중 더 저렴한 매물 ${a.lower}건, 동일 가격 ${a.ties}건 (동률 ½ 반영)</p></div>
-      <div class="market-explain"><span>일본 메루카리 평균가 비교</span><b>${usingHistorical?"과거 매물은 현재 메루카리 시세와 비교하지 않아요.":esc(comparison(a.japanRatio,"전체 판매완료 평균가"))}</b><p class="small">${usingHistorical?jp.n:a.jp.n}건 · ${yen(usingHistorical?jp.mean:a.jp.mean)}${a.converted==null?"":" (약 "+won(a.converted)+")"}</p><p class="small">${esc(comparison(a.sameRatio,"동일 상태 평균가"))} · ${a.ref.n}건</p></div>
-      <div class="market-warning ${usingHistorical?"pending":tone}"><b>${usingHistorical?"과거 가격 — 저가 경고 판단 보류":esc(a.label)}</b><p>${usingHistorical?"현재 가격과 거래 조건이 확인되기 전에는 저가 위험 판단을 하지 않아요.":esc(a.message)}</p></div>
-      <p class="muted small">가격은 가품 가능성을 참고하는 신호일 뿐이에요. 상태·배송비·환율·수입 비용 차이에 유의하세요.</p>`;
+      <div class="market-explain"><span>국내 가격 위치</span><b>${a.rank===null?"표본 부족":percent(a.rank)+" 백분위 · "+a.position}</b><p>${esc(a.domesticMessage)}</p><p class="small">${esc(comparison(a.domesticRatio,"국내 중앙값"))}</p><p class="muted small">다른 ${usingHistorical?"과거 수집":"국내"} 매물 ${a.domesticCount}건 중 더 저렴한 매물 ${a.lower}건, 동일 가격 ${a.ties}건 (동률 ½ 반영)</p></div>`;
   }
   function renderList(){
     ordered=sortOffers(offers,sort.value);

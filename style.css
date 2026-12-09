@@ -299,8 +299,6 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
 .market-explain>b{display:block;font-size:.95rem}
 .market-explain p{font-size:.86rem}
 .market-warning{background:var(--bg);border-radius:12px;padding:11px;font-size:.88rem}
-.market-warning.high,.market-warning.warn{background:var(--pink-soft);color:#8b344d}
-.market-warning.neutral{background:var(--mint);color:#345f50}
 .market-warning.pending{background:var(--cream)}
 @media(max-width:440px){.market-section{padding:10px}.market-pick{gap:5px;padding:8px 5px}.market-pick strong{font-size:.8rem}.market-big{font-size:1.25rem}}
 
