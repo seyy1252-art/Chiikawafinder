@@ -114,5 +114,6 @@ Vercel Settings > Environment Variables에 `SEARCHAPI_KEY` (SearchAPI), `FIRECRA
 - 기존 API 키와 모델 설정은 유지. 테스트: node --test tests/market.test.mjs tests/chat.test.mjs
 
 
-## 이미지 기반 국내 매물 탐색
-JAN으로 확정된 공개 공식 사진(최대 2장)을 SearchAPI Google Lens visual_matches, country=KR, hl=ko로 검색한다. 개인 업로드 사진은 외부 Lens에 전달하지 않는다. 이미지 검색 우선, Google/Firecrawl 키워드는 보조 후보. 직접 상품 URL 후보 최대 12개를 Firecrawl scrape(markdown+json)로 확인한다. 한국어 공식명 완전 일치 조건은 제거하고 페이지상의 캐릭터/버전/옵션 및 가격 근거를 확인한다. 가격 근거가 markdown에도 존재해야 분포에 포함한다. 미확인 후보는 별도 링크로 표시하며 0건이면 그래프 영역에 이유 표시. 실제 판매가 추출은 제공자 접근 가능 여부에 의존. SEARCHAPI_KEY, FIRECRAWL_API_KEY 필요. 호출당 최대 Lens 3, Google 3, Firecrawl search 2, scrape 12 및 기존 Mercari/환율 조회; 공개 배포 전 비용 제한 필요.
+
+## 국내 가격 조회 v3 (역이미지 검색 제거)
+JAN으로 확정된 상품의 한국어 별칭, 특징적인 제품명, JAN을 이용하여 SearchAPI engine=naver_shopping(3개 검색어, 각 50개 이내), Firecrawl 플랫폼별 search+상세 추출(4개 검색어 각 8개 이내)을 병렬 실행한다. 네이버 쇼핑 API의 구조화된 원화 판매가와 직접 판매 링크를 독립적으로 활용한다. Firecrawl이 실패해도 네이버 쇼핑 결과는 남는다. 선택적으로 SERPER_API_KEY를 등록하면 일반 웹 검색 후보와 쇼핑 검색의 직접 판매 링크·명시된 원화 가격을 추가한다. SERPER_API_KEY가 있으면 SearchAPI 장애 시에도 독립 공급자로 동작한다. 검색 가격은 판매처에서 재확인해야 한다. 검색 범위 및 판매처 접근 제한으로 모든 인터넷 매물을 보장하지 않는다. 네이버 쇼핑 수집 가격은 현재 판매처에서 확인 필요, 상품 제목 기반 동일 상품 매칭은 오인 가능. 메루카리 원래 SearchAPI .org 엔드포인트 및 일본 공식명+sold_out 쿼리 유지. 국내 실시간 매물 0건일 때만 2026-12-07 저장소 번개장터 자료의 JAN별 제목 매칭 표본을 별도로 표시한다. 과거 표본을 실시간 시세와 합치거나 현재 메루카리와 비교하지 않는다. 신규 필수 키 없음. 테스트: node --test tests/domestic-market.test.mjs tests/market.test.mjs. 기존 image-market.test.mjs 제거.

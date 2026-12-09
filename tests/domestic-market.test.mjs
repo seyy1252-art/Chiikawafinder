@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {matchDomestic,domesticQueries,naverRows,pageRows,candidateURL,serperShoppingRows} from '../api/prices.js';
+const p={jan:'4571609414124',character:'하치와레',name_ko:'크리스마스 요정 마스코트 (하치와레)',name_ja:'ちいかわ クリスマスの精マスコット（ハチワレ）'};
+test('aliases and direct URLs; different edition and bundles rejected',()=>{assert.equal(matchDomestic(p,'일치마 정품 크리스마스요정 하치와레'),true);assert.equal(matchDomestic(p,'크리스마스 정령 하치와레'),true);assert.equal(matchDomestic(p,'치이카와 포켓 하치와레 크리스마스 요정'),false);assert.equal(matchDomestic(p,'크리스마스 요정 우사기 하치와레 일괄'),false);assert.equal(domesticQueries(p).includes(p.jan),true);assert.equal(candidateURL('https://m.bunjang.co.kr/products/123'),'https://m.bunjang.co.kr/products/123');});
+test('native shopping data supplies KRW prices without Firecrawl',()=>{const r=naverRows(p,{shopping_results:[{title:'크리스마스 요정 하치와레',link:'https://smartstore.naver.com/main/products/123',price:27000,stock:1,seller:'shop'},{title:'크리스마스 요정 우사기',link:'https://smartstore.naver.com/main/products/124',price:10000}]});assert.equal(r.offers.length,1);assert.equal(r.offers[0].price,27000);});
+test('detail page price extraction and unpriced link',()=>{const r=pageRows(p,{data:{web:[{url:'https://m.bunjang.co.kr/products/123',json:{title:'크리스마스 요정 하치와레',price:31000,currency:'KRW',domesticSeller:true,productDetailPage:true,available:true,singleExactOption:true}},{url:'https://m.bunjang.co.kr/products/124',title:'크리스마스 요정 하치와레'}]}});assert.equal(r.offers.length,1);assert.equal(r.candidates.length,1);});
+
+test('independent Serper shopping source requires explicit KRW and a direct URL',()=>{const r=serperShoppingRows(p,{shopping:[{title:'크리스마스 요정 하치와레',link:'https://kream.co.kr/products/123',price:'₩32,000'},{title:'크리스마스 요정 하치와레',link:'https://kream.co.kr/products/124',price:'$30'}]});assert.equal(r.offers[0].price,32000);assert.equal(r.candidates.length,1);});
