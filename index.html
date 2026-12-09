@@ -18,6 +18,7 @@
     </a>
     <nav>
       <a href="#find">사진으로 찾기</a>
+      <a href="#chat">AI 상품 상담</a>
       <a href="#catalog">전체 굿즈</a>
       <a href="#mine">나의 관심 상품 <span id="mine-count" class="nav-count" hidden></span></a>
       <a href="#about">안내</a>
@@ -56,6 +57,23 @@
           <button id="btn-reset" class="btn ghost" hidden>다른 사진</button>
         </div>
         <p class="tip">정면에서 인형이 가운데 오게 찍으면 더 잘 찾아요.</p>
+      </div>
+    </section>
+
+    <section id="chat" class="chat-section" aria-labelledby="chat-title">
+      <div class="section-head"><h2 id="chat-title">AI 상품 상담</h2></div>
+      <div class="product-chat">
+        <p class="muted small">상품을 선택하고 가격이나 비슷한 굿즈에 대해 물어보세요. 가격과 재고는 판매처에서 확인해 주세요.</p>
+        <label class="chat-label" for="chat-search">상품 검색</label>
+        <input id="chat-search" type="search" placeholder="상품 이름, 캐릭터 또는 JAN 번호 검색" autocomplete="off">
+        <label class="chat-label" for="chat-product">질문할 상품</label>
+        <select id="chat-product"><option value="">상품을 불러오는 중이에요</option></select>
+        <div id="chat-messages" class="chat-messages" aria-live="polite" aria-relevant="additions"></div>
+        <form id="chat-form" class="chat-form">
+          <label for="chat-question" class="chat-label">질문</label>
+          <div class="chat-input-row"><input id="chat-question" type="text" maxlength="500" required placeholder="예: 이 상품의 가격은 얼마인가요?" autocomplete="off"><button id="chat-send" class="btn primary" type="submit">보내기</button></div>
+        </form>
+        <p class="muted small">질문과 상품 정보는 답변 생성을 위해 Google Gemini에 전송돼요. 개인정보는 입력하지 말아 주세요.</p>
       </div>
     </section>
 
@@ -142,16 +160,7 @@
         <button id="d-prices" type="button">국내 판매처·메루카리 다시 조회</button>
         <div id="price-results" aria-live="polite"></div>
         <div class="ext" id="d-ext"></div>
-        <section class="product-chat" aria-labelledby="chat-title">
-          <h4 id="chat-title">이 상품에 대해 물어보기</h4>
-          <p class="muted small">등록된 상품 정보를 바탕으로 답변해요. 가격과 재고는 판매처에서 확인해 주세요.</p>
-          <div id="chat-messages" class="chat-messages" aria-live="polite" aria-relevant="additions"></div>
-          <form id="chat-form" class="chat-form">
-            <label for="chat-question" class="chat-label">질문</label>
-            <div class="chat-input-row"><input id="chat-question" type="text" maxlength="500" required placeholder="예: 이 상품의 가격은 얼마인가요?" autocomplete="off"><button id="chat-send" class="btn primary" type="submit">보내기</button></div>
-          </form>
-          <p class="muted small">질문과 상품 정보는 답변 생성을 위해 Google Gemini에 전송돼요. 개인정보는 입력하지 말아 주세요.</p>
-        </section>
+        <button id="d-chat" class="btn ghost block" type="button">이 상품 AI에게 물어보기</button>
         <button id="d-fav" class="btn ghost block fav-btn">♡ 관심 상품에 추가</button>
         <button id="d-pick" class="btn primary block" hidden>네, 이 상품이 맞아요</button>
       </div>

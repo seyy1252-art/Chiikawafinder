@@ -24,6 +24,7 @@ import { renderMarket } from "./market.js";
     pickMode: false,
     current: null,
     chatSession: 0,
+    chatJan: "",
   };
 
   function toast(msg, ms = 2600) {
@@ -135,6 +136,7 @@ import { renderMarket } from "./market.js";
       state.byJan.set(p.jan, p);
     });
     state.products = rows;
+    renderChatProducts();
     renderCatalog();
     renderMine();
   }
@@ -206,9 +208,6 @@ import { renderMarket } from "./market.js";
     priceRequest++;
     $("#price-results").replaceChildren();
     $("#d-prices").disabled = false;
-    state.chatSession++;
-    $("#chat-messages").replaceChildren();
-    $("#chat-question").value = "";
     $("#d-tag").textContent = `${p.character} · ${p.category}${p.is_preorder ? " · 예약상품" : ""}`;
     $("#d-name").textContent = p.name_ko;
     $("#d-name-ja").textContent = p.name_ja || "";
@@ -385,10 +384,38 @@ import { renderMarket } from "./market.js";
   $("#detail").addEventListener("click", (e) => { if (e.target.id === "detail") $("#detail").close(); });
   $("#d-pick").addEventListener("click", pickCurrent);
   $("#d-fav").addEventListener("click", () => state.current && toggleFav(state.current.jan));
+  function renderChatProducts() {
+    const select = $("#chat-product"), query = $("#chat-search").value.trim().toLowerCase();
+    const products = state.products.filter((p) => [p.name_ko, p.name_ja, p.character, p.jan].some((v) => String(v || "").toLowerCase().includes(query)) || p.jan === state.chatJan);
+    select.replaceChildren(new Option(products.length ? "상품을 선택해 주세요" : "검색 결과가 없어요", ""));
+    for (const p of products) select.add(new Option(p.name_ko + " (" + p.jan + ")", p.jan));
+    select.value = state.chatJan;
+  }
+  function selectChatProduct(jan) {
+    if (state.chatJan !== jan) {
+      state.chatJan = jan;
+      state.chatSession++;
+      $("#chat-messages").replaceChildren();
+      $("#chat-question").value = "";
+    }
+    renderChatProducts();
+  }
+  $("#chat-search").addEventListener("input", renderChatProducts);
+  $("#chat-product").addEventListener("change", (e) => selectChatProduct(e.target.value));
+  $("#d-chat").addEventListener("click", () => {
+    if (!state.current) return;
+    $("#chat-search").value = "";
+    selectChatProduct(state.current.jan);
+    $("#detail").close();
+    $("#chat").scrollIntoView({ behavior: "smooth" });
+    $("#chat-question").focus({ preventScroll: true });
+  });
+
   $("#chat-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const input = $("#chat-question"), button = $("#chat-send");
-    const question = input.value.trim(), jan = state.current?.jan, session = state.chatSession;
+    const question = input.value.trim(), jan = state.chatJan, session = state.chatSession;
+    if (!jan) { toast("먼저 질문할 상품을 선택해 주세요"); $("#chat-product").focus(); return; }
     if (!question || !jan || button.disabled) return;
     const addMessage = (text, kind) => {
       const item = document.createElement("p");
@@ -402,7 +429,7 @@ import { renderMarket } from "./market.js";
       const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jan, question }), signal: AbortSignal.timeout(30000) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "답변을 불러오지 못했어요.");
-      if (state.chatSession === session && $("#detail").open) {
+      if (state.chatSession === session) {
         addMessage(data.answer, "chat-assistant");
         const matches = Array.isArray(data.alternatives) ? data.alternatives.filter(p => state.byJan.has(p.jan)).slice(0, 3) : [];
         if (matches.length) {
@@ -419,7 +446,7 @@ import { renderMarket } from "./market.js";
         }
       }
     } catch (err) {
-      if (state.chatSession === session && $("#detail").open) addMessage(err.name === "TimeoutError" ? "응답 시간이 초과됐어요. 다시 시도해 주세요." : (err.message || "연결하지 못했어요. 다시 시도해 주세요."), "chat-error");
+      if (state.chatSession === session) addMessage(err.name === "TimeoutError" ? "응답 시간이 초과됐어요. 다시 시도해 주세요." : (err.message || "연결하지 못했어요. 다시 시도해 주세요."), "chat-error");
     } finally { button.disabled = false; button.textContent = "보내기"; }
   });
   document.querySelector(".tabs").addEventListener("click", (e) => {
