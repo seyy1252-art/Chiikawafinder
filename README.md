@@ -112,3 +112,7 @@ Vercel Settings > Environment Variables에 `SEARCHAPI_KEY` (SearchAPI), `FIRECRA
 - 국내 백분위는 선택 매물을 제외한 비교 매물 중 더 낮은 가격 개수 + 동일 가격 개수의 절반을 전체 비교 매물 수로 나눈 값이다. 0–10% 저가 꼬리, 10–25% 저가 구간, 25–75% 중앙, 75–90% 고가, 90–100% 고가 꼬리. 단일 매물은 순위 판단 보류. 국내 중앙값 대비 가격 비율도 표시한다.
 - 메루카리 판매완료 전체 표본의 산술평균(엔 및 환율 적용 원화), 최소/중앙/최대값과 근거 링크를 제공한다. 선택 가격의 전체 평균가 대비 비율과 차이, 동일 상태 평균가 대비 비율을 분리한다. 저가 경고는 동일 상태 표본 5건 이상과 환율이 있을 때만 동일 상태 평균가의 50% 이하(높음), 70% 이하(주의)를 적용한다. 가격은 가품 확률이 아니다. 일본은 첫 페이지, 국내는 기존 5개 검색어별 최대 20개 후보에 한정된다.
 - 기존 API 키와 모델 설정은 유지. 테스트: node --test tests/market.test.mjs tests/chat.test.mjs
+
+
+## 이미지 기반 국내 매물 탐색
+JAN으로 확정된 공개 공식 사진(최대 2장)을 SearchAPI Google Lens visual_matches, country=KR, hl=ko로 검색한다. 개인 업로드 사진은 외부 Lens에 전달하지 않는다. 이미지 검색 우선, Google/Firecrawl 키워드는 보조 후보. 직접 상품 URL 후보 최대 12개를 Firecrawl scrape(markdown+json)로 확인한다. 한국어 공식명 완전 일치 조건은 제거하고 페이지상의 캐릭터/버전/옵션 및 가격 근거를 확인한다. 가격 근거가 markdown에도 존재해야 분포에 포함한다. 미확인 후보는 별도 링크로 표시하며 0건이면 그래프 영역에 이유 표시. 실제 판매가 추출은 제공자 접근 가능 여부에 의존. SEARCHAPI_KEY, FIRECRAWL_API_KEY 필요. 호출당 최대 Lens 3, Google 3, Firecrawl search 2, scrape 12 및 기존 Mercari/환율 조회; 공개 배포 전 비용 제한 필요.

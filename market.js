@@ -95,9 +95,14 @@ export function renderMarket(box,p,data){
   const clean=rows=>Array.isArray(rows)?rows.filter(x=>x&&safeURL(x.url)&&valid(x.price)):[];
   const sold=clean(data.sold),offers=clean(data.offers),status=data.status||{};
   const jp=summary(sold.map(x=>x.price)),kr=summary(offers.map(x=>x.price));
+  const candidates=Array.isArray(data.candidates)?data.candidates.filter(x=>x&&safeURL(x.url)):[];
+  const diagnostics=data.diagnostics||{};
+  const sourceLabel=x=>x==="lens"?"이미지 검색":"보조 키워드 검색";
+  const officialImage=safeURL(p.image_url);
+  const manualLens=officialImage?"https://lens.google.com/uploadbyurl?url="+encodeURIComponent(officialImage):null;
   const rate=valid(data.rate)?data.rate:null;
   const jpURL="https://jp.mercari.com/search?keyword="+encodeURIComponent(p.name_ja||"")+"&status=sold_out";
-  const statusText=(key,rows,env)=>status[key]==="missing_key"?env+" 설정 필요":status[key]==="failed"||data[key]===null?"조회 실패":status[key]==="partial"?"일부 결과 · "+rows.length+"건":rows.length+"건 확인";
+  const statusText=(key,rows,env)=>status[key]==="missing_key"?env+" 설정 필요":status[key]==="failed"||data[key]===null?"조회 실패":status[key]==="partial"?"일부 결과 · "+rows.length+"건":status[key]==="missing_scrape_key"?"FIRECRAWL_API_KEY 설정 필요 · 가격 미확인":status[key]==="unverified"?"검색 후보 있음 · 가격/동일 상품 미확인":status[key]==="empty"?"국내 상세페이지 후보 없음":rows.length+"건 확인";
   const conditionText=x=>({new:"새상품",used:"중고",unknown:"상태 미확인"}[x]||"상태 미확인");
   box.innerHTML=`<div class="market-panel">
     <p class="market-kicker">JAN ${esc(p.jan)} · 공식 상품명 기준</p>
@@ -110,11 +115,16 @@ export function renderMarket(box,p,data){
       ${sold.length?`<details class="market-evidence"><summary>실제 조회된 판매완료 매물 ${sold.length}건</summary><ul>${sold.map(x=>`<li><a href="${esc(safeURL(x.url))}" target="_blank" rel="noopener noreferrer">${esc(x.title||"판매완료 매물")}</a> · ${yen(x.price)} · ${esc(x.condition||conditionText(x.conditionType))}</li>`).join("")}</ul></details>`:""}
     </section>
     <section class="market-section"><div class="market-heading"><h4>국내 판매처 리스트</h4><span class="market-pill">${kr.n}건</span></div>
-      <p class="muted small">${esc(statusText("offers",offers,"FIRECRAWL_API_KEY"))} · 검색 범위 내 단품 판매 상세페이지 · 배송비 제외</p>
+      <p class="muted small">${esc(statusText("offers",offers,"SEARCHAPI_KEY / FIRECRAWL_API_KEY"))} · 검색 범위 내 단품 판매 상세페이지 · 배송비 제외</p>
+      <p class="small"><b>공식 상품 이미지 기반 검색</b> · 이미지 검색 후보 ${Number(diagnostics.lensCandidates||0)}건 · 전체 후보 ${Number(diagnostics.searched||0)}건 · 상세 확인 ${Number(diagnostics.attempted||0)}건 · 가격 확인 ${kr.n}건</p>
+      ${diagnostics.lensConfigured===false?'<p class="muted small">이미지 검색을 하려면 SEARCHAPI_KEY가 필요해요.</p>':""}
+      ${manualLens?'<a class="market-source-link" target="_blank" rel="noopener noreferrer" href="'+esc(manualLens)+'">공식 이미지로 Google Lens 직접 검색 ↗</a>':""}
+      ${diagnostics.errors?.length?'<details class="market-evidence"><summary>조회 오류 확인</summary><ul>'+diagnostics.errors.map(e=>'<li>'+esc(e)+'</li>').join("")+'</ul></details>':""}
       ${kr.n?`<div class="market-stats"><div><span>최저가</span><b>${won(kr.min)}</b></div><div><span>중앙값</span><b>${won(kr.median)}</b></div><div><span>평균가</span><b>${won(kr.mean)}</b></div><div><span>최고가</span><b>${won(kr.max)}</b></div></div>`:""}
-      ${kr.n?`<div class="market-toolbar"><label>가격 정렬 <select class="market-sort"><option value="asc">낮은 가격순</option><option value="desc">높은 가격순</option></select></label><span class="small muted">번호를 눌러 분석</span></div><ol class="market-offers"></ol>`:"<p class='muted'>가격과 동일 상품 여부가 확인된 국내 매물이 없어요. 검색 실패 또는 접근 제한일 수 있어요.</p>"}
+      ${kr.n?`<div class="market-toolbar"><label>가격 정렬 <select class="market-sort"><option value="asc">낮은 가격순</option><option value="desc">높은 가격순</option></select></label><span class="small muted">번호를 눌러 분석</span></div><ol class="market-offers"></ol>`:"<p class='muted'>가격과 동일 상품 여부가 확인된 국내 매물이 없어요. 아래 검색 후보를 직접 확인해 주세요.</p>"}
+      ${candidates.length?`<details class="market-evidence" ${kr.n?"":"open"}><summary>가격·동일 상품 미확인 검색 후보 (${candidates.length}건)</summary><p class="muted small">유사 이미지 또는 보조 검색으로 찾은 페이지입니다. 국내 판매 여부, 동일 상품 및 가격은 아직 확인되지 않았으며 가격분포에 포함하지 않습니다.</p><ul>${candidates.map(c=>`<li><a href="${esc(safeURL(c.url))}" target="_blank" rel="noopener noreferrer">${esc(c.title||c.shop)}</a> · ${esc(sourceLabel(c.source))} · 가격 미확인</li>`).join("")}</ul></details>`:""}
     </section>
-    ${kr.n?`<section class="market-section market-chart"><h4>국내 가격 분포</h4><div class="market-graph"></div><div class="market-legend"><span class="market-key selected">선택 가격</span><span class="market-key median">국내 중앙값</span></div><p class="muted small">검색으로 수집한 모든 국내 매물을 사용한 실측 히스토그램 (정규분포 가정 없음)</p></section><section class="market-section market-analysis" aria-live="polite"></section>`:""}
+    ${kr.n?`<section class="market-section market-chart"><h4>국내 가격 분포</h4><div class="market-graph"></div><div class="market-legend"><span class="market-key selected">선택 가격</span><span class="market-key median">국내 중앙값</span></div><p class="muted small">검색으로 수집한 모든 국내 매물을 사용한 실측 히스토그램 (정규분포 가정 없음)</p></section><section class="market-section market-analysis" aria-live="polite"></section>`:'<section class="market-section market-chart"><h4>국내 가격 분포</h4><div class="market-empty-chart">가격이 확인된 국내 매물이 0건이라 분포를 그릴 수 없어요.<br>검색 후보는 위에서 직접 확인할 수 있어요.</div></section>'}
     <p class="muted small">조회 ${esc(data.asOf?String(data.asOf).replace("T"," ").slice(0,19)+" UTC":"시간 미상")} · 가격 및 재고는 판매처에서 다시 확인하세요.</p></div>`;
   if(!offers.length)return;
   const list=box.querySelector(".market-offers"),sort=box.querySelector(".market-sort"),graph=box.querySelector(".market-graph"),detail=box.querySelector(".market-analysis");
@@ -136,7 +146,7 @@ export function renderMarket(box,p,data){
   }
   function renderList(){
     ordered=sortOffers(offers,sort.value);
-    list.innerHTML=ordered.map((o,i)=>`<li class="market-row"><button class="market-pick" type="button" aria-label="${esc((i+1)+"번 "+o.shop+" "+won(o.price)+" 가격 분석")}" aria-pressed="false"><span class="market-number">${i+1}</span><span class="market-item"><b>${esc(o.shop)}</b><span>${esc(o.title||"판매 상품")} · ${conditionText(o.condition)}</span></span><strong>${won(o.price)}</strong></button></li>`).join("");
+    list.innerHTML=ordered.map((o,i)=>`<li class="market-row"><button class="market-pick" type="button" aria-label="${esc((i+1)+"번 "+o.shop+" "+won(o.price)+" 가격 분석")}" aria-pressed="false"><span class="market-number">${i+1}</span><span class="market-item"><b>${esc(o.shop)}</b><span>${esc(o.title||"판매 상품")} · ${conditionText(o.condition)} · ${esc(sourceLabel(o.source))}</span></span><strong>${won(o.price)}</strong></button></li>`).join("");
     [...list.querySelectorAll("button")].forEach((b,i)=>b.addEventListener("click",()=>select(ordered[i])));
     select(selected);
   }
