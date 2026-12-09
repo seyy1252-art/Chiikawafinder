@@ -98,7 +98,7 @@ export function renderMarket(box,p,data){
   const jp=summary(sold.map(x=>x.price)),kr=summary(offers.map(x=>x.price));
   const candidates=Array.isArray(data.candidates)?data.candidates.filter(x=>x&&safeURL(x.url)):[];
   const diagnostics=data.diagnostics||{};
-  const sourceLabel=x=>({"naver-shopping":"네이버 쇼핑 수집가",firecrawl:"상세페이지 크롤링",serper:"웹 검색",snapshot:"과거 번개장터 수집가"}[x]||"판매처 검색");
+  const sourceLabel=x=>({"naver-shopping":"네이버 쇼핑 수집가",firecrawl:"상세페이지 크롤링",serper:"웹 검색","serper-shopping":"쇼핑 검색 수집가",snapshot:"과거 번개장터 수집가"}[x]||"판매처 검색");
   const rate=valid(data.rate)?data.rate:null;
   const jpURL="https://jp.mercari.com/search?keyword="+encodeURIComponent(p.name_ja||"")+"&status=sold_out";
   const statusText=(key,rows,env)=>status[key]==="missing_key"?env+" 설정 필요":status[key]==="failed"||data[key]===null?"조회 실패":status[key]==="partial"?"일부 결과 · "+rows.length+"건":status[key]==="missing_scrape_key"?"FIRECRAWL_API_KEY 설정 필요 · 가격 미확인":status[key]==="unverified"?"검색 후보 있음 · 가격/동일 상품 미확인":status[key]==="empty"?"국내 상세페이지 후보 없음":rows.length+"건 확인";
@@ -115,7 +115,7 @@ export function renderMarket(box,p,data){
       ${sold.length?`<details class="market-evidence"><summary>실제 조회된 판매완료 매물 ${sold.length}건</summary><ul>${sold.map(x=>`<li><a href="${esc(safeURL(x.url))}" target="_blank" rel="noopener noreferrer">${esc(x.title||"판매완료 매물")}</a> · ${yen(x.price)} · ${esc(x.condition||conditionText(x.conditionType))}</li>`).join("")}</ul></details>`:""}
     </section>
     <section class="market-section"><div class="market-heading"><h4>${usingHistorical?"국내 과거 수집 매물":"국내 판매처 리스트"}</h4><span class="market-pill">${kr.n}건</span></div>
-      <p class="muted small">${esc(statusText("offers",live,"SEARCHAPI_KEY / FIRECRAWL_API_KEY"))} · 검색 범위 내 단품 판매 상세페이지 · 배송비 제외</p>
+      <p class="muted small">${esc(statusText("offers",live,"SEARCHAPI_KEY / FIRECRAWL_API_KEY"))} · 검색 범위 내 단품 판매 상세페이지 · 배송비 제외 · 제목 기준 매칭, 실제 상품 및 재고 확인 필요</p>
       <p class="small"><b>JAN 기반 국내 판매처 검색</b> · 실시간 가격 수집 ${live.length}건 · 미확인 후보 ${candidates.length}건</p>
       ${usingHistorical?'<p class="market-warning pending"><b>실시간 수집 결과 없음 — 과거 자료</b><br>수집일 '+esc(data.historicalAsOf||"미상")+' · 저장소 번개장터 데이터 · 현재 판매 여부와 가격은 확인되지 않았어요. 실시간 매물과 섞지 않습니다.</p>':""}
       ${Object.keys(diagnostics.providers||{}).length?'<details class="market-evidence"><summary>판매처별 검색 결과</summary><ul>'+Object.entries(diagnostics.providers).map(([k,d])=>'<li>'+esc(sourceLabel(k))+' · 성공 '+d.ok+'/'+d.queries+' · 가격 '+d.offers+'건 · 후보 '+d.candidates+'건</li>').join("")+'</ul></details>':""}
@@ -139,7 +139,7 @@ export function renderMarket(box,p,data){
     detail.innerHTML=`<div class="market-heading"><h4>선택한 판매처 분석</h4><span class="market-pill">#${number}</span></div>
       <p class="market-selected-title">${esc(offer.title||offer.shop)}</p><p class="market-big">${won(offer.price)} <span>${esc(offer.shop)} · ${conditionText(offer.condition)} · ${esc(sourceLabel(offer.source))}</span></p>
       <a class="btn ghost market-open" href="${esc(safeURL(offer.url))}" target="_blank" rel="noopener noreferrer">이 판매처 상세페이지 열기 ↗</a>
-      <div class="market-explain"><span>국내 가격 위치</span><b>${a.rank===null?"표본 부족":percent(a.rank)+" 백분위 · "+a.position}</b><p>${esc(a.domesticMessage)}</p><p class="small">${esc(comparison(a.domesticRatio,"국내 중앙값"))}</p><p class="muted small">다른 국내 매물 ${a.domesticCount}건 중 더 저렴한 매물 ${a.lower}건, 동일 가격 ${a.ties}건 (동률 ½ 반영)</p></div>
+      <div class="market-explain"><span>국내 가격 위치</span><b>${a.rank===null?"표본 부족":percent(a.rank)+" 백분위 · "+a.position}</b><p>${esc(a.domesticMessage)}</p><p class="small">${esc(comparison(a.domesticRatio,"국내 중앙값"))}</p><p class="muted small">다른 ${usingHistorical?"과거 수집":"국내"} 매물 ${a.domesticCount}건 중 더 저렴한 매물 ${a.lower}건, 동일 가격 ${a.ties}건 (동률 ½ 반영)</p></div>
       <div class="market-explain"><span>일본 메루카리 평균가 비교</span><b>${usingHistorical?"과거 매물은 현재 메루카리 시세와 비교하지 않아요.":esc(comparison(a.japanRatio,"전체 판매완료 평균가"))}</b><p class="small">${usingHistorical?jp.n:a.jp.n}건 · ${yen(usingHistorical?jp.mean:a.jp.mean)}${a.converted==null?"":" (약 "+won(a.converted)+")"}</p><p class="small">${esc(comparison(a.sameRatio,"동일 상태 평균가"))} · ${a.ref.n}건</p></div>
       <div class="market-warning ${usingHistorical?"pending":tone}"><b>${usingHistorical?"과거 가격 — 저가 경고 판단 보류":esc(a.label)}</b><p>${usingHistorical?"현재 가격과 거래 조건이 확인되기 전에는 저가 위험 판단을 하지 않아요.":esc(a.message)}</p></div>
       <p class="muted small">가격은 가품 가능성을 참고하는 신호일 뿐이에요. 상태·배송비·환율·수입 비용 차이에 유의하세요.</p>`;

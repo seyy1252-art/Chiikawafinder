@@ -113,12 +113,30 @@ async function serper(p,q){
  if(!Array.isArray(data.organic))throw Error('invalid Serper response');
  return {offers:[],candidates:data.organic.flatMap(x=>{const url=candidateURL(x.link);return url&&matchDomestic(p,x.title)?[{url,title:x.title,shop:new URL(url).hostname,source:'serper'}]:[];})};
 }
+export function serperShoppingRows(p,data){
+ if(!Array.isArray(data?.shopping))throw Error('invalid Serper Shopping response');
+ const offers=[],candidates=[];
+ for(const x of data.shopping){
+  const url=candidateURL(x.link),title=String(x.title||'');if(!url||!matchDomestic(p,title))continue;
+  const c={url,title,shop:x.source||new URL(url).hostname,source:'serper-shopping'};
+  // Only a single explicitly quoted KRW price; never parse shipping, ranges, other currencies.
+  const m=/^(?:₩\s*([\d,]+)|([\d,]+)\s*원|KRW\s*([\d,]+))$/i.exec(String(x.price||'').trim());
+  const price=m?Number((m[1]||m[2]||m[3]).replace(/,/g,'')):0;
+  if(Number.isSafeInteger(price)&&price>0)offers.push({...c,price,condition:/미개봉|새상품|미사용/.test(title)?'new':/중고|사용감/.test(title)?'used':'unknown',priceBasis:'쇼핑 검색 수집가',stockKnown:false});
+  else candidates.push(c);
+ }
+ return {offers,candidates};
+}
+async function serperShopping(p,q){
+ const data=await json('https://google.serper.dev/shopping',{method:'POST',headers:{'X-API-KEY':process.env.SERPER_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({q,gl:'kr',hl:'ko',num:20})},14000);
+ return serperShoppingRows(p,data);
+}
 function safeError(e){const m=String(e?.message||'');return /^provider HTTP \d{3}$/.test(m)?m:e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':'response_or_network_error';}
 async function korea(p){
  const qs=domesticQueries(p),short=qs[1]||qs[0],tasks=[];
  if(process.env.SEARCHAPI_KEY)for(const q of qs)tasks.push({source:'naver-shopping',run:()=>naver(p,q)});
  if(process.env.FIRECRAWL_API_KEY)for(const q of [short+' 판매',short+' site:bunjang.co.kr',short+' site:kream.co.kr',short+' (site:smartstore.naver.com OR site:joongna.com OR site:daangn.com OR site:coupang.com)'])tasks.push({source:'firecrawl',run:()=>crawl(p,q)});
- if(process.env.SERPER_API_KEY)for(const q of [short+' 판매',short+' 번개장터 중고나라 KREAM'])tasks.push({source:'serper',run:()=>serper(p,q)});
+ if(process.env.SERPER_API_KEY){for(const q of [short+' 판매',short+' 번개장터 중고나라 KREAM'])tasks.push({source:'serper',run:()=>serper(p,q)});for(const q of qs.slice(0,2))tasks.push({source:'serper-shopping',run:()=>serperShopping(p,q)});}
  const diagnostics={searchTotal:tasks.length,searchSuccess:0,searched:0,attempted:0,verified:0,errors:[],providers:{}};
  const results=await Promise.allSettled(tasks.map(t=>t.run()));
  const offers=new Map(),candidates=new Map(),conflicts=new Set();
