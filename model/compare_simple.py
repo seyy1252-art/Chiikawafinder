@@ -81,8 +81,9 @@ def main():
             'real (실사진)': real_pairs(args.test, set(jans))}
     sets = {k: v for k, v in sets.items() if v}
 
-    models_ = {'Ours (DINOv2 + CosFace + 실사진 증강)': load_ours(args.ours, dev),
-               'ResNet18 Simple (전처리 없음)': load_simple(args.simple, dev)}
+    # 표/그래프 순서: 기본(ResNet18) -> 개선(Ours) 순으로 보여주기 위해 이 순서 그대로 둔다
+    models_ = {'ResNet18 Simple (전처리 없음)': load_simple(args.simple, dev),
+               'Ours (DINOv2 + CosFace + 실사진 증강)': load_ours(args.ours, dev)}
 
     rows, photo = [], {}
     for name, (mjans, score) in models_.items():
@@ -118,7 +119,7 @@ def main():
         labels = [f'{s.split()[0]} {k}' for s in sets for k in ('top1', 'top5')]
         x = np.arange(len(labels)); wdt = 0.38
         fig, ax = plt.subplots(figsize=(7, 4))
-        for i, (n, color) in enumerate(zip(names, ['#f29bb1', '#b8b8b8'])):
+        for i, (n, color) in enumerate(zip(names, ['#b8b8b8', '#f29bb1'])):  # 회색=기본, 분홍=우리 모델
             vals = [next(r[k] for r in rows if r['model'] == n and r['set'] == s) for s in sets for k in ('top1', 'top5')]
             b = ax.bar(x + (i - 0.5) * wdt, vals, wdt, label=n.split(' (')[0], color=color)
             ax.bar_label(b, fmt='%.2f', fontsize=8)
