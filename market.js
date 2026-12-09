@@ -1,49 +1,144 @@
-const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const won = n => Number(n).toLocaleString("ko-KR")+"원";
-const valid = n => Number.isFinite(n) && n>0;
-function safeURL(s) { try { const u=new URL(s); return u.protocol==="https:" ? u.href : null; } catch {return null;} }
-export function distribution(prices,selected) {
-  const xs=prices.filter(valid).sort((a,b)=>a-b);
-  if(!xs.length)return [];
-  const width=Math.max(1000,Math.ceil((xs.at(-1)-xs[0])/8000)*1000);
-  const bins=new Map();
-  for(const p of xs){const low=Math.floor(p/width)*width;bins.set(low,(bins.get(low)||0)+1);}
-  return [...bins].map(([low,count])=>({low,high:low+width,count,selected:selected>=low&&selected<low+width}));
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+
+function valid(n){return Number.isFinite(n)&&n>0;}
+
+function won(n){return n==null?"—":Math.round(n).toLocaleString("ko-KR")+"원";}
+
+function yen(n){return n==null?"—":"¥"+Math.round(n).toLocaleString("ja-JP");}
+
+function safeURL(s){try{const u=new URL(s);return u.protocol==="https:"&&!u.username&&!u.password?u.href:null;}catch{return null;}}
+
+export function summary(prices){
+  const xs=prices.filter(valid).sort((a,b)=>a-b),n=xs.length;
+  if(!n)return {n:0,min:null,max:null,mean:null,median:null};
+  return {n,min:xs[0],max:xs[n-1],mean:xs.reduce((a,b)=>a+b,0)/n,median:(xs[Math.floor((n-1)/2)]+xs[Math.floor(n/2)])/2};
 }
-export function analyzeOffer(offer,offers,sold,rate) {
-  const others=offers.filter(x=>x!==offer && valid(x.price));
-  const rank=others.length ? Math.round(100*others.reduce((s,x)=>s+(x.price<offer.price?1:x.price===offer.price ? 0.5 : 0),0)/others.length):null;
-  const refs=sold.filter(x=>valid(x.price)&& (offer.condition==="new" ? (x.conditionType==="new"||x.used===false&&x.conditionType==null) : offer.condition==="used" ? (x.conditionType==="used"||x.used===true&&x.conditionType==null):false)).map(x=>x.price).sort((a,b)=>a-b);
-  const n=refs.length, medianJPY=n?(refs[Math.floor(n/2)]+refs[Math.floor((n-1)/2)])/2:null;
-  const medianKRW=medianJPY!==null&&valid(rate)?Math.round(medianJPY*rate):null;
-  const ratio=medianKRW&&valid(offer.price)?offer.price/(medianJPY*rate):null;
-  let label="판단 보류",message="동일 상태의 판매완료 표본 5건 이상과 환율이 필요합니다.";
-  if(n>=5&&ratio!==null){
-    if(ratio<=.5){label="저가 주의 높음";message="가격이 일본 판매완료 중앙값보다 지나치게 낮아요. 가품 가능성을 포함해 실물 사진, 택과 판매자 이력을 확인하세요.";}
-    else if(ratio<=.7){label="저가 주의";message="일본 판매완료 중앙값 대비 가격이 낮아요. 제품 상태와 정품 근거를 확인하세요.";}
-    else{label="저가 경고 기준 이상";message="가격 기준의 저가 경고는 없지만 정품이라는 의미는 아닙니다.";}
+
+export function sortOffers(offers,order="asc"){
+  return [...offers].sort((a,b)=>(order==="desc"?b.price-a.price:a.price-b.price)||String(a.url).localeCompare(String(b.url)));
+}
+
+export function histogram(prices,selected){
+  const s=summary(prices);
+  if(!s.n)return {bins:[],min:0,max:1};
+  const span=s.max-s.min;
+  const target=Math.max(4,Math.min(10,Math.ceil(Math.sqrt(s.n))));
+  const raw=Math.max(1,span/target),power=10**Math.floor(Math.log10(raw));
+  const width= Math.max(1,([1,2,5,10].find(x=>x*power>=raw)||10)*power);
+  const min=Math.floor(s.min/width)*width;
+  const max=(Math.floor(s.max/width)+1)*width;
+  const bins=Array.from({length:Math.round((max-min)/width)},(_,i)=>({low:min+i*width,high:min+(i+1)*width,count:0,selected:false}));
+  for(const p of prices.filter(valid))bins[Math.min(bins.length-1,Math.floor((p-min)/width))].count++;
+  for(const b of bins)b.selected=selected>=b.low&&selected<b.high;
+  return {bins,min,max};
+}
+
+export function distribution(prices,selected){return histogram(prices,selected).bins;}
+
+export function analyzeOffer(offer,offers,sold,rate){
+  const kr=summary(offers.map(x=>x.price)),jp=summary(sold.map(x=>x.price));
+  const others=offers.filter(x=>x!==offer&&(!offer.url||x.url!==offer.url)&&valid(x.price));
+  const lower=others.filter(x=>x.price<offer.price).length,ties=others.filter(x=>x.price===offer.price).length;
+  const rank=others.length?100*(lower+0.5*ties)/others.length:null;
+  const same=sold.filter(x=>["new","used"].includes(offer.condition)&&x.conditionType===offer.condition);
+  const ref=summary(same.map(x=>x.price)),converted=valid(rate)&&jp.n?jp.mean*rate:null;
+  const sameConverted=valid(rate)&&ref.n?ref.mean*rate:null;
+  const domesticRatio=kr.median?offer.price/kr.median:null;
+  const japanRatio=converted?offer.price/converted:null;
+  const sameRatio=sameConverted?offer.price/sameConverted:null;
+  const position=rank===null?"비교 표본 없음":rank<=10?"저가 꼬리 (하위 10%)":rank<=25?"저가 구간":rank>=90?"고가 꼬리 (상위 10%)":rank>=75?"고가 구간":"중앙 구간";
+  const domesticMessage=rank===null?"국내 비교 매물이 부족해 가격 위치를 판단할 수 없어요.":rank<=25?"국내 수집 매물 중 싼 편이에요.":rank>=75?"국내 수집 매물 중 비싼 편이에요.":"국내 수집 매물의 중간 가격대에 있어요.";
+  let label="판단 보류",message="동일 상태의 일본 판매완료 표본 5건 이상과 환율이 있어야 저가 경고를 판단해요.";
+  if(ref.n>=5&&sameRatio!==null){
+    if(sameRatio<=0.5){label="저가 주의 높음";message="가격이 동일 상태의 일본 거래 평균가보다 지나치게 낮아요. 실물 사진, 택, 판매자 이력을 확인해 보세요.";}
+    else if(sameRatio<=0.7){label="저가 주의";message="동일 상태의 일본 거래 평균가보다 싼 편이에요. 판매 조건과 정품 근거를 확인해 보세요.";}
+    else {label="저가 경고 기준 이상";message="일본 거래 평균가 기준 저가 경고는 없어요. 정품을 보장하는 것은 아니에요.";}
   }
-  return {rank,domesticCount:others.length,referenceCount:n,medianJPY,medianKRW,ratio,label,message};
+  return {kr,jp,ref,rank,lower,ties,domesticCount:others.length,position,domesticMessage,domesticRatio,japanRatio,sameRatio,converted,sameConverted,label,message};
 }
+
+function percent(n){return n==null?"—":(Math.round(n*10)/10).toLocaleString("ko-KR")+"%";}
+
+function comparison(ratio,base){
+  if(ratio==null)return base+" 비교 불가";
+  const d=(ratio-1)*100;
+  return base+"의 "+percent(ratio*100)+" · "+(Math.abs(d)<0.05?"거의 같은 가격":percent(Math.abs(d))+(d<0?" 저렴":" 높음"));
+}
+
+export function chartMarkup(offers,offer,number){
+  const s=summary(offers.map(x=>x.price)),h=histogram(offers.map(x=>x.price),offer.price);
+  const W=440,H=248,left=44,right=422,top=53,bottom=187;
+  const x=p=>left+(p-h.min)/(h.max-h.min)*(right-left);
+  const max=Math.max(1,...h.bins.map(b=>b.count));
+  const y=n=>bottom-(bottom-top)*n/max;
+  const sx=x(offer.price),mx=x(s.median);
+  const labelWidth=140,lx=Math.min(right-labelWidth,Math.max(left,sx-labelWidth/2));
+  const tickValues=[h.min,...h.bins.map(b=>b.high)].filter((_,i,a)=>i===0||i===a.length-1||i%Math.ceil((a.length-1)/4)===0);
+  const ticks=[...new Set([0,Math.ceil(max/2),max])];
+  return `<svg class="market-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc("국내 "+offers.length+"건 가격 분포. "+number+"번 "+won(offer.price)+", 중앙값 "+won(s.median))}">
+    ${ticks.map(n=>`<line class="market-gridline" x1="${left}" x2="${right}" y1="${y(n)}" y2="${y(n)}"/><text class="market-axis-text" x="${left-8}" y="${y(n)+4}" text-anchor="end">${n}</text>`).join("")}
+    <text class="market-axis-text" x="12" y="43">건수</text>
+    ${h.bins.map(b=>`<rect class="${b.selected?"market-hist-selected":"market-hist-bar"}" x="${x(b.low)+2}" y="${y(b.count)}" width="${Math.max(1,x(b.high)-x(b.low)-4)}" height="${bottom-y(b.count)}" rx="3"><title>${esc(won(b.low)+" 이상 ~ "+won(b.high)+" 미만: "+b.count+"건")}</title></rect>`).join("")}
+    <line class="market-median-line" x1="${mx}" x2="${mx}" y1="${top}" y2="${bottom}"/>
+    <line class="market-selected-line" x1="${sx}" x2="${sx}" y1="40" y2="${bottom+6}"/>
+    <circle class="market-selected-dot" cx="${sx}" cy="${bottom}" r="5"/>
+    <path class="market-label-leader" d="M ${lx+labelWidth/2} 34 L ${sx} 46" />
+    <rect class="market-chart-label" x="${lx}" y="8" width="${labelWidth}" height="27" rx="10"/>
+    <text class="market-chart-label-text" x="${lx+labelWidth/2}" y="25" text-anchor="middle">#${number} · ${esc(won(offer.price))}</text>
+    <line class="market-axis" x1="${left}" x2="${right}" y1="${bottom}" y2="${bottom}"/>
+    ${tickValues.map(v=>`<text class="market-axis-text" x="${x(v)}" y="${bottom+19}" text-anchor="${v===h.min?"start":v===h.max?"end":"middle"}">${esc(Math.round(v).toLocaleString("ko-KR"))}</text>`).join("")}
+    <text class="market-axis-text" x="${(left+right)/2}" y="228" text-anchor="middle">국내 판매 가격 (원)</text>
+    </svg>`;
+}
+
 export function renderMarket(box,p,data){
-  const sold=(data.sold||[]).filter(x=>safeURL(x.url)&&valid(x.price));
-  const offers=(data.offers||[]).filter(x=>safeURL(x.url)&&valid(x.price)).sort((a,b)=>a.price-b.price);
-  const status=data.status||{};
-  const jpURL="https://jp.mercari.com/search?keyword="+encodeURIComponent(p.name_ja)+"&status=sold_out";
-  const statusText=(key,rows,env)=>status[key]==="missing_key"?env+" 설정 필요":status[key]==="failed"||data[key]===null?"조회 실패":status[key]==="partial"?"일부 검색 또는 페이지 범위 제한 · "+rows.length+"건":rows.length+"건 확인";
-  box.innerHTML='<p class="muted small">공식 상품명 기준 · JAN '+esc(p.jan)+' · '+esc(data.asOf||"")+'</p><h4>일본 메루카리 판매완료 시세</h4><p>'+esc(statusText("sold",sold,"SEARCHAPI_KEY"))+' · <a target="_blank" rel="noopener noreferrer" href="'+esc(jpURL)+'">메루카리 판매완료 검색 열기</a></p>';
-  if(sold.length)box.insertAdjacentHTML("beforeend",'<details><summary>거래 근거 '+sold.length+'건 보기 (엔)</summary><ul class="market-links">'+sold.map(x=>'<li><a target="_blank" rel="noopener noreferrer" href="'+esc(safeURL(x.url))+'">'+esc(x.title||"판매완료 매물")+'</a> · ¥'+x.price.toLocaleString("ja-JP")+' · '+esc(x.condition||"상태 미확인")+'</li>').join("")+'</ul></details>');
-  box.insertAdjacentHTML("beforeend",'<h4>국내 판매 상세페이지 리스트 ('+offers.length+'건)</h4><p class="muted small">검색 범위에서 확인한 매물 전체 · 배송비 제외 · 링크 선택 시 가격 분석 표시</p><p>'+esc(statusText("offers",offers,"FIRECRAWL_API_KEY"))+'</p>');
-  if(!offers.length){box.append("가격과 동일 상품 여부가 확인된 매물이 없거나 조회하지 못했습니다.");return;}
-  const list=document.createElement("ol"),chart=document.createElement("section"),detail=document.createElement("section"),links=[];
-  list.className="market-links";chart.className="market-chart";detail.className="market-analysis";
-  function select(i){
-    const o=offers[i];links.forEach((a,j)=>{a.classList.toggle("market-selected",i===j);if(i===j)a.setAttribute("aria-current","true");else a.removeAttribute("aria-current");});
-    const bins=distribution(offers.map(x=>x.price),o.price),max=Math.max(1,...bins.map(b=>b.count));
-    chart.innerHTML='<h4>국내 판매호가 분포 ('+offers.length+'건)</h4><p>선택 가격: <strong>'+won(o.price)+'</strong></p><table class="market-distribution"><thead><tr><th>가격 구간</th><th>매물 수</th><th>선택</th></tr></thead><tbody>'+bins.map(b=>'<tr class="'+(b.selected?"market-selected":"")+'"><th>'+won(b.low)+' ~ '+won(b.high-1)+'</th><td><span class="market-bar" style="width:'+Math.round(100*b.count/max)+'%"></span>'+b.count+'건</td><td>'+(b.selected?"◀ "+won(o.price):"")+'</td></tr>').join("")+'</tbody></table>';
-    const a=analyzeOffer(o,offers,sold,data.rate);
-    detail.innerHTML='<h4>선택한 매물의 가격 분석</h4><p><strong>'+esc(o.title)+'</strong> · '+won(o.price)+'</p><p>국내 가격 위치: '+(a.rank===null?"비교 매물 없음":a.rank+"백분위 (다른 매물 "+a.domesticCount+"건)")+'</p><p>메루카리 동일 상태 표본 '+a.referenceCount+'건'+(a.medianJPY===null?"":" · 중앙값 ¥"+a.medianJPY.toLocaleString("ja-JP"))+(a.medianKRW===null?"":" (약 "+won(a.medianKRW)+", 환율 "+esc(data.date||"날짜 미확인")+")")+'</p><p>'+(a.ratio===null?"":"일본 중앙값의 "+(100*a.ratio).toFixed(1)+"% · ")+'<strong>'+esc(a.label)+'</strong></p><p>'+esc(a.message)+'</p><p class="muted small">가격만으로 가품을 확정할 수 없습니다. 배송비 포함 여부, 수입비용, 상태 및 할인에 따라 차이가 날 수 있습니다.</p><a class="btn ghost" target="_blank" rel="noopener noreferrer" href="'+esc(safeURL(o.url))+'">선택한 판매 상세페이지 열기 ↗</a>';
+  const clean=rows=>Array.isArray(rows)?rows.filter(x=>x&&safeURL(x.url)&&valid(x.price)):[];
+  const sold=clean(data.sold),offers=clean(data.offers),status=data.status||{};
+  const jp=summary(sold.map(x=>x.price)),kr=summary(offers.map(x=>x.price));
+  const rate=valid(data.rate)?data.rate:null;
+  const jpURL="https://jp.mercari.com/search?keyword="+encodeURIComponent(p.name_ja||"")+"&status=sold_out";
+  const statusText=(key,rows,env)=>status[key]==="missing_key"?env+" 설정 필요":status[key]==="failed"||data[key]===null?"조회 실패":status[key]==="partial"?"일부 결과 · "+rows.length+"건":rows.length+"건 확인";
+  const conditionText=x=>({new:"새상품",used:"중고",unknown:"상태 미확인"}[x]||"상태 미확인");
+  box.innerHTML=`<div class="market-panel">
+    <p class="market-kicker">JAN ${esc(p.jan)} · 공식 상품명 기준</p>
+    <section class="market-section market-jp"><div class="market-heading"><h4>일본 메루카리 거래 평균가</h4><span class="market-pill">${jp.n}건</span></div>
+      <p class="market-big">${yen(jp.mean)} <span>${jp.n&&rate?"약 "+won(jp.mean*rate):"원화 환산 정보 없음"}</span></p>
+      <p class="muted small">판매완료 검색 표본 · ${esc(statusText("sold",sold,"SEARCHAPI_KEY"))} · 첫 페이지 범위</p>
+      ${jp.n?`<p class="small">최저 ${yen(jp.min)} · 중앙값 ${yen(jp.median)} · 최고 ${yen(jp.max)}</p>`:""}
+      ${rate?`<p class="muted small">1엔 = ${rate.toFixed(3)}원 · 환율 기준 ${esc(data.date||"미상")}</p>`:""}
+      <a class="market-source-link" href="${esc(jpURL)}" target="_blank" rel="noopener noreferrer">메루카리 판매완료 검색 ↗</a>
+      ${sold.length?`<details class="market-evidence"><summary>실제 조회된 판매완료 매물 ${sold.length}건</summary><ul>${sold.map(x=>`<li><a href="${esc(safeURL(x.url))}" target="_blank" rel="noopener noreferrer">${esc(x.title||"판매완료 매물")}</a> · ${yen(x.price)} · ${esc(x.condition||conditionText(x.conditionType))}</li>`).join("")}</ul></details>`:""}
+    </section>
+    <section class="market-section"><div class="market-heading"><h4>국내 판매처 리스트</h4><span class="market-pill">${kr.n}건</span></div>
+      <p class="muted small">${esc(statusText("offers",offers,"FIRECRAWL_API_KEY"))} · 검색 범위 내 단품 판매 상세페이지 · 배송비 제외</p>
+      ${kr.n?`<div class="market-stats"><div><span>최저가</span><b>${won(kr.min)}</b></div><div><span>중앙값</span><b>${won(kr.median)}</b></div><div><span>평균가</span><b>${won(kr.mean)}</b></div><div><span>최고가</span><b>${won(kr.max)}</b></div></div>`:""}
+      ${kr.n?`<div class="market-toolbar"><label>가격 정렬 <select class="market-sort"><option value="asc">낮은 가격순</option><option value="desc">높은 가격순</option></select></label><span class="small muted">번호를 눌러 분석</span></div><ol class="market-offers"></ol>`:"<p class='muted'>가격과 동일 상품 여부가 확인된 국내 매물이 없어요. 검색 실패 또는 접근 제한일 수 있어요.</p>"}
+    </section>
+    ${kr.n?`<section class="market-section market-chart"><h4>국내 가격 분포</h4><div class="market-graph"></div><div class="market-legend"><span class="market-key selected">선택 가격</span><span class="market-key median">국내 중앙값</span></div><p class="muted small">검색으로 수집한 모든 국내 매물을 사용한 실측 히스토그램 (정규분포 가정 없음)</p></section><section class="market-section market-analysis" aria-live="polite"></section>`:""}
+    <p class="muted small">조회 ${esc(data.asOf?String(data.asOf).replace("T"," ").slice(0,19)+" UTC":"시간 미상")} · 가격 및 재고는 판매처에서 다시 확인하세요.</p></div>`;
+  if(!offers.length)return;
+  const list=box.querySelector(".market-offers"),sort=box.querySelector(".market-sort"),graph=box.querySelector(".market-graph"),detail=box.querySelector(".market-analysis");
+  let ordered=sortOffers(offers),selected=ordered[0];
+  function select(offer){
+    selected=offer;
+    const index=ordered.indexOf(offer),number=index+1;
+    [...list.querySelectorAll(".market-row")].forEach((row,i)=>{row.classList.toggle("is-selected",i===index);row.querySelector("button").setAttribute("aria-pressed",String(i===index));});
+    graph.innerHTML=chartMarkup(offers,offer,number);
+    const a=analyzeOffer(offer,offers,sold,rate);
+    const tone=a.label==="저가 주의 높음"?"high":a.label==="저가 주의"?"warn":a.label==="판단 보류"?"pending":"neutral";
+    detail.innerHTML=`<div class="market-heading"><h4>선택한 판매처 분석</h4><span class="market-pill">#${number}</span></div>
+      <p class="market-selected-title">${esc(offer.title||offer.shop)}</p><p class="market-big">${won(offer.price)} <span>${esc(offer.shop)} · ${conditionText(offer.condition)}</span></p>
+      <a class="btn ghost market-open" href="${esc(safeURL(offer.url))}" target="_blank" rel="noopener noreferrer">이 판매처 상세페이지 열기 ↗</a>
+      <div class="market-explain"><span>국내 가격 위치</span><b>${a.rank===null?"표본 부족":percent(a.rank)+" 백분위 · "+a.position}</b><p>${esc(a.domesticMessage)}</p><p class="small">${esc(comparison(a.domesticRatio,"국내 중앙값"))}</p><p class="muted small">다른 국내 매물 ${a.domesticCount}건 중 더 저렴한 매물 ${a.lower}건, 동일 가격 ${a.ties}건 (동률 ½ 반영)</p></div>
+      <div class="market-explain"><span>일본 메루카리 평균가 비교</span><b>${esc(comparison(a.japanRatio,"전체 판매완료 평균가"))}</b><p class="small">${a.jp.n}건 · ${yen(a.jp.mean)}${a.converted==null?"":" (약 "+won(a.converted)+")"}</p><p class="small">${esc(comparison(a.sameRatio,"동일 상태 평균가"))} · ${a.ref.n}건</p></div>
+      <div class="market-warning ${tone}"><b>${esc(a.label)}</b><p>${esc(a.message)}</p></div>
+      <p class="muted small">가격은 가품 가능성을 참고하는 신호일 뿐이에요. 상태·배송비·환율·수입 비용 차이에 유의하세요.</p>`;
   }
-  offers.forEach((o,i)=>{const li=document.createElement("li"),a=document.createElement("a");a.href=safeURL(o.url);a.target="_blank";a.rel="noopener noreferrer";a.textContent=o.shop+" · "+o.title+" · "+won(o.price)+" · "+({new:"새상품",used:"중고",unknown:"상태 미확인"}[o.condition]||"상태 미확인");a.addEventListener("click",e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(i);}});links.push(a);li.append(a);list.append(li);});
-  box.append(list,chart,detail);select(0);
+  function renderList(){
+    ordered=sortOffers(offers,sort.value);
+    list.innerHTML=ordered.map((o,i)=>`<li class="market-row"><button class="market-pick" type="button" aria-label="${esc((i+1)+"번 "+o.shop+" "+won(o.price)+" 가격 분석")}" aria-pressed="false"><span class="market-number">${i+1}</span><span class="market-item"><b>${esc(o.shop)}</b><span>${esc(o.title||"판매 상품")} · ${conditionText(o.condition)}</span></span><strong>${won(o.price)}</strong></button></li>`).join("");
+    [...list.querySelectorAll("button")].forEach((b,i)=>b.addEventListener("click",()=>select(ordered[i])));
+    select(selected);
+  }
+  sort.addEventListener("change",renderList);renderList();
 }
