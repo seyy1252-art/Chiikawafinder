@@ -28,7 +28,7 @@ def load_ours(path, dev):
     def score(paths):
         x = torch.stack([eval_tensor(open_rgb(p)) for p in paths]).to(dev)
         e = F.normalize(net.embed(x) + net.embed(torch.flip(x, dims=[3])), dim=-1)
-        return (e.float() @ W.T).softmax(1)
+        return (net.s * (e.float() @ W.T)).softmax(1)  # 학습 때와 같은 CosFace scale 로 확률화 (순위/정확도는 영향 없음)
     return ck['jans'], score
 
 
@@ -108,7 +108,7 @@ def main():
         w.writerow(['set', 'photo', 'true_jan', 'true_name'] + [f'{n} 예측' for n in names] + ['결과'])
         for (s, p, j), pr in sorted(photo.items()):
             ok = [pr.get(n) == j for n in names]
-            tag = '둘 다 정답' if all(ok) else '우리만 정답' if ok[0] else '베이스라인만 정답' if ok[1] else '둘 다 오답'
+            tag = '둘 다 정답' if all(ok) else '우리만 정답' if ok[1] else '베이스라인만 정답' if ok[0] else '둘 다 오답'  # names = [ResNet18, Ours]
             w.writerow([s, p, j, classes.get(j, {}).get('name_ko', '')] + [pr.get(n) for n in names] + [tag])
     json.dump(rows, open('comparison_simple.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
