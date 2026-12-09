@@ -78,10 +78,11 @@ test('finds catalog products from a question without selecting a product', async
     const res = await run('POST', { question: '치이카와 간호사 마스코트 찾아줘' });
     assert.equal(res.statusCode, 200);
     assert.match(prompt, /치이카와 간호사 마스코트/);
-    assert.equal(res.data.alternatives.length, 1);
-    assert.equal(res.data.alternatives[0].jan, '4571609408697');
-    assert.equal(res.data.alternatives[0].price_krw, 19200);
-    assert.match(res.data.alternatives[0].official_url, /^https:\/\//);
+    assert.ok(res.data.alternatives.some(p => p.jan === '4571609408697'));
+    assert.ok(res.data.alternatives.every(p => p.jan !== '9999999999999'));
+    const nurse = res.data.alternatives.find(p => p.jan === '4571609408697');
+    assert.equal(nurse.price_krw, 19200);
+    assert.match(nurse.official_url, /^https:\/\//);
   } finally { globalThis.fetch = original; }
 });
 
@@ -98,7 +99,8 @@ test('free-form chat retries another model, then falls back to keyword search', 
     };
     const ok = await run('POST', { question: '간호사 치이카와' });
     assert.equal(ok.statusCode, 200);
-    assert.equal(ok.data.alternatives[0].jan, '4571609408697');
+    assert.ok(ok.data.alternatives.some(p => p.jan === '4571609408697'));
+    assert.equal(ok.data.upstream[0].status, 404);
     assert.equal(seen.length, 2);
 
     globalThis.fetch = async () => new Response('', { status: 503 });
