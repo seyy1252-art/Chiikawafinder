@@ -301,3 +301,5 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
 .market-warning.neutral{background:var(--mint);color:#345f50}
 .market-warning.pending{background:var(--cream)}
 @media(max-width:440px){.market-section{padding:10px}.market-pick{gap:5px;padding:8px 5px}.market-pick strong{font-size:.8rem}.market-big{font-size:1.25rem}}
+
+.market-empty-chart{min-height:140px;display:grid;place-content:center;text-align:center;background:var(--bg);border:1px dashed var(--line);border-radius:12px;padding:14px;color:var(--muted);font-size:.84rem}
