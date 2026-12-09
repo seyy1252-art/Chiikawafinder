@@ -84,3 +84,28 @@ test('finds catalog products from a question without selecting a product', async
     assert.match(res.data.alternatives[0].official_url, /^https:\/\//);
   } finally { globalThis.fetch = original; }
 });
+
+test('free-form chat retries another model, then falls back to keyword search', async () => {
+  const original = globalThis.fetch;
+  const originalError = console.error;
+  console.error = () => {};
+  const seen = [];
+  try {
+    globalThis.fetch = async (url) => {
+      seen.push(String(url).match(/models\/([^:]+)/)[1]);
+      if (seen.length === 1) return new Response('', { status: 404 });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ answer: '찾았어요', jans: ['4571609408697'] }) }] } }] }), { status: 200 });
+    };
+    const ok = await run('POST', { question: '간호사 치이카와' });
+    assert.equal(ok.statusCode, 200);
+    assert.equal(ok.data.alternatives[0].jan, '4571609408697');
+    assert.equal(seen.length, 2);
+
+    globalThis.fetch = async () => new Response('', { status: 503 });
+    const fb = await run('POST', { question: '간호사 하치와레 마스코트 찾아줘' });
+    assert.equal(fb.statusCode, 200);
+    assert.equal(fb.data.fallback, true);
+    assert.ok(fb.data.alternatives.length > 0);
+    assert.ok(fb.data.alternatives.every(p => p.character === '하치와레' && p.name.includes('간호사')));
+  } finally { globalThis.fetch = original; console.error = originalError; }
+});
