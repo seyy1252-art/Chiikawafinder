@@ -66,3 +66,21 @@ test('logs only stage and upstream status on catalog failure', async () => {
     globalThis.APP_CONFIG = {};
   }
 });
+
+test('finds catalog products from a question without selecting a product', async () => {
+  const original = globalThis.fetch;
+  let prompt = '';
+  globalThis.fetch = async (_url, options) => {
+    prompt = JSON.parse(options.body).contents[0].parts[0].text;
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ answer: '추천 상품이에요.', jans: ['4571609408697', '9999999999999'] }) }] } }] }), { status: 200 });
+  };
+  try {
+    const res = await run('POST', { question: '치이카와 간호사 마스코트 찾아줘' });
+    assert.equal(res.statusCode, 200);
+    assert.match(prompt, /치이카와 간호사 마스코트/);
+    assert.equal(res.data.alternatives.length, 1);
+    assert.equal(res.data.alternatives[0].jan, '4571609408697');
+    assert.equal(res.data.alternatives[0].price_krw, 19200);
+    assert.match(res.data.alternatives[0].official_url, /^https:\/\//);
+  } finally { globalThis.fetch = original; }
+});
