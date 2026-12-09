@@ -356,14 +356,43 @@ import { renderMarket } from "./market.js";
   $("#btn-reset").addEventListener("click", resetUpload);
 
   // 복사한 이미지 붙여넣기 (Ctrl+V / ⌘V): 파일로 저장하지 않고 바로 찾기
-  function imageFromClipboardItems(items) {
-    for (const it of items || []) {
-      if (it.kind === "file" && it.type.startsWith("image/")) {
-        const f = it.getAsFile();
-        if (f) return new File([f], f.name && f.name !== "image.png" ? f.name : `pasted-${Date.now()}.png`, { type: f.type });
-      }
-    }
+  // 1) 캡처·"이미지 복사"는 클립보드에 이미지 파일이 들어온다
+  // 2) 구글 슬라이드·문서·일부 웹페이지는 파일 대신 <img src="..."> HTML 이나 이미지 주소만 들어온다
+  //    -> 주소에서 이미지를 받아온다 (CORS 로 막히면 /api/image-proxy 로 서버가 대신 받음)
+  const pastedName = (type) => `pasted-${Date.now()}.${(type || "image/png").split("/")[1] || "png"}`;
+  function imageSrcFromHTML(html) {
+    if (!html) return null;
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const img = doc.querySelector("img[src]");
+    return img ? img.getAttribute("src") : null;
+  }
+  function imageSrcFromText(text) {
+    const t = (text || "").trim();
+    if (/^data:image\//.test(t)) return t;
+    if (/^https:\/\/\S+$/i.test(t) && (/\.(jpe?g|png|webp|gif|bmp|avif)(\?|#|$)/i.test(t) || /googleusercontent\.com|ggpht\.com|pstatic\.net|mercdn\.net/i.test(t))) return t;
     return null;
+  }
+  async function blobFromSrc(src) {
+    const asImage = (b) => (b && b.size && b.type.startsWith("image/") ? b : null);
+    if (src.startsWith("data:") || src.startsWith("blob:")) return asImage(await (await fetch(src)).blob());
+    try {
+      const r = await fetch(src, { mode: "cors", credentials: "omit" });
+      if (r.ok) { const b = asImage(await r.blob()); if (b) return b; }
+    } catch (_) { /* CORS 로 막힘 -> 서버 경유 */ }
+    const r = await fetch("/api/image-proxy?url=" + encodeURIComponent(src), { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error("proxy " + r.status);
+    return asImage(await r.blob());
+  }
+  async function pasteFromSrc(src) {
+    toast("붙여넣은 이미지를 불러오는 중이에요…");
+    try {
+      const b = await blobFromSrc(src);
+      if (!b) throw new Error("not image");
+      usePastedImage(new File([b], pastedName(b.type), { type: b.type }));
+    } catch (err) {
+      console.warn("붙여넣은 이미지 주소를 불러오지 못함", src.slice(0, 80), err);
+      toast("이 이미지는 바로 가져올 수 없어요. 화면 캡처(Win+Shift+S / ⌘+Shift+4) 후 붙여넣어 주세요", 4500);
+    }
   }
   function usePastedImage(f) {
     if ($("#btn-find").classList.contains("loading")) return toast("지금 찾는 중이에요. 끝나면 다시 붙여넣어 주세요");
@@ -374,10 +403,21 @@ import { renderMarket } from "./market.js";
     findGoods();
   }
   document.addEventListener("paste", (e) => {
-    const f = imageFromClipboardItems(e.clipboardData && e.clipboardData.items);
-    if (!f) return; // 글자 붙여넣기는 그대로 둔다
+    const cd = e.clipboardData;
+    if (!cd) return;
+    for (const it of cd.items || []) {
+      if (it.kind === "file" && it.type.startsWith("image/")) {
+        const f = it.getAsFile();
+        if (f) { e.preventDefault(); return usePastedImage(new File([f], pastedName(f.type), { type: f.type })); }
+      }
+    }
+    // 글자 입력칸에 붙여넣는 중이면 글자 붙여넣기를 방해하지 않는다
+    const tgt = e.target;
+    if (tgt && (tgt.isContentEditable || /^(INPUT|TEXTAREA)$/.test(tgt.tagName))) return;
+    const src = imageSrcFromHTML(cd.getData("text/html")) || imageSrcFromText(cd.getData("text/plain"));
+    if (!src) return;
     e.preventDefault();
-    usePastedImage(f);
+    pasteFromSrc(src);
   });
   // 버튼으로 붙여넣기 (Ctrl+V 가 불편한 경우, 브라우저가 클립보드 권한을 물어볼 수 있다)
   const pasteBtn = $("#btn-paste");
@@ -385,12 +425,19 @@ import { renderMarket } from "./market.js";
     if (!(navigator.clipboard && navigator.clipboard.read)) pasteBtn.hidden = true;
     pasteBtn.addEventListener("click", async () => {
       try {
-        for (const item of await navigator.clipboard.read()) {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
           const type = item.types.find((t) => t.startsWith("image/"));
           if (type) {
             const blob = await item.getType(type);
-            return usePastedImage(new File([blob], `pasted-${Date.now()}.${type.split("/")[1] || "png"}`, { type }));
+            return usePastedImage(new File([blob], pastedName(type), { type }));
           }
+        }
+        for (const item of items) {
+          let src = null;
+          if (item.types.includes("text/html")) src = imageSrcFromHTML(await (await item.getType("text/html")).text());
+          if (!src && item.types.includes("text/plain")) src = imageSrcFromText(await (await item.getType("text/plain")).text());
+          if (src) return pasteFromSrc(src);
         }
         toast("클립보드에 이미지가 없어요. 사진을 '이미지 복사' 한 뒤 다시 눌러주세요");
       } catch (err) {
