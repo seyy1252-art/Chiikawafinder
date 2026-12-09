@@ -236,3 +236,5 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
 
 /* JAN market pipeline */
 .market-links{padding-left:1.5rem;overflow-wrap:anywhere;max-height:22rem;overflow:auto}.market-links li{margin:.5rem 0}.market-links a{display:inline-block;padding:.35rem;border-radius:.4rem;color:#254a75;text-decoration:underline}.market-selected{background:#fff0bf;outline:2px solid #b27300}.market-chart,.market-analysis{margin:1rem 0;padding:.75rem;border:1px solid #e3d8cf;border-radius:.6rem}.market-distribution{width:100%;border-collapse:collapse;font-size:.85rem}.market-distribution th,.market-distribution td{padding:.35rem;text-align:left;border-bottom:1px solid #ddd}.market-bar{display:block;background:#7195bc;height:.55rem;border-radius:.2rem;min-width:2px}.market-analysis p{margin:.5rem 0}
+
+.chat-product-link { color: #9d425d; font-size: .86rem; font-weight: 700; margin: -3px 0 8px 12px; }

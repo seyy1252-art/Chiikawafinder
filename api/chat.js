@@ -1,6 +1,7 @@
 // Preview prototype: POST { jan, question }. Prices and links come from the catalog.
 import { readFile } from 'node:fs/promises';
 import '../config.js';
+import { answerCatalogQuestion } from '../lib/catalog-chat.js';
 
 async function lookupProduct(jan) {
   const { SUPABASE_URL, SUPABASE_ANON_KEY } = globalThis.APP_CONFIG || {};
@@ -58,13 +59,20 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST 요청만 가능합니다.' });
   const { jan, question } = req.body || {};
-  if (typeof jan !== 'string' || !/^\d{8,14}$/.test(jan) || typeof question !== 'string' || !question.trim() || question.length > 500) {
-    return res.status(400).json({ error: '상품 JAN 코드와 500자 이하의 질문이 필요합니다.' });
+  if ((jan != null && (typeof jan !== 'string' || !/^\d{8,14}$/.test(jan))) || typeof question !== 'string' || !question.trim() || question.length > 500) {
+    return res.status(400).json({ error: '500자 이하의 질문과 올바른 상품 코드가 필요합니다.' });
   }
   const key = process.env.GEMINI_API_KEY;
   const model = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
   if (!key) return res.status(503).json({ error: 'Preview 서버에 GEMINI_API_KEY가 설정되지 않았어요.' });
   if (!/^[a-zA-Z0-9._-]+$/.test(model)) return res.status(503).json({ error: 'GEMINI_MODEL 설정 형식을 확인해 주세요. 모델 이름만 입력해야 해요.' });
+  if (jan == null) {
+    try { return res.status(200).json(await answerCatalogQuestion(question.trim(), key, model)); }
+    catch (error) {
+      console.error('chat_failure', JSON.stringify({ stage: 'catalog_chat', kind: error?.name === 'TimeoutError' ? 'timeout' : 'request_failed' }));
+      return res.status(503).json({ error: error?.kind === 'quota' ? 'API 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.' : '상품 정보 또는 챗봇을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' });
+    }
+  }
   let stage = 'product_lookup';
   try {
     const { product, source } = await lookupProduct(jan);

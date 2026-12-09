@@ -63,17 +63,13 @@
     <section id="chat" class="chat-section" aria-labelledby="chat-title">
       <div class="section-head"><h2 id="chat-title">AI 상품 상담</h2></div>
       <div class="product-chat">
-        <p class="muted small">상품을 선택하고 가격이나 비슷한 굿즈에 대해 물어보세요. 가격과 재고는 판매처에서 확인해 주세요.</p>
-        <label class="chat-label" for="chat-search">상품 검색</label>
-        <input id="chat-search" type="search" placeholder="상품 이름, 캐릭터 또는 JAN 번호 검색" autocomplete="off">
-        <label class="chat-label" for="chat-product">질문할 상품</label>
-        <select id="chat-product"><option value="">상품을 불러오는 중이에요</option></select>
+        <p class="muted small">원하는 캐릭터나 굿즈의 특징을 말해 주세요. 등록된 상품에서 찾아 추천해 드려요.</p>
         <div id="chat-messages" class="chat-messages" aria-live="polite" aria-relevant="additions"></div>
         <form id="chat-form" class="chat-form">
           <label for="chat-question" class="chat-label">질문</label>
-          <div class="chat-input-row"><input id="chat-question" type="text" maxlength="500" required placeholder="예: 이 상품의 가격은 얼마인가요?" autocomplete="off"><button id="chat-send" class="btn primary" type="submit">보내기</button></div>
+          <div class="chat-input-row"><input id="chat-question" type="text" maxlength="500" required placeholder="예: 하치와레 인형 중에 파자마를 입은 상품 찾아줘" autocomplete="off"><button id="chat-send" class="btn primary" type="submit">보내기</button></div>
         </form>
-        <p class="muted small">질문과 상품 정보는 답변 생성을 위해 Google Gemini에 전송돼요. 개인정보는 입력하지 말아 주세요.</p>
+        <p class="muted small">질문과 등록된 상품 정보는 답변 생성을 위해 Google Gemini에 전송돼요. 개인정보는 입력하지 말아 주세요.</p>
       </div>
     </section>
 
@@ -160,7 +156,6 @@
         <button id="d-prices" type="button">국내 판매처·메루카리 다시 조회</button>
         <div id="price-results" aria-live="polite"></div>
         <div class="ext" id="d-ext"></div>
-        <button id="d-chat" class="btn ghost block" type="button">이 상품 AI에게 물어보기</button>
         <button id="d-fav" class="btn ghost block fav-btn">♡ 관심 상품에 추가</button>
         <button id="d-pick" class="btn primary block" hidden>네, 이 상품이 맞아요</button>
       </div>

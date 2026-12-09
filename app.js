@@ -24,7 +24,6 @@ import { renderMarket } from "./market.js";
     pickMode: false,
     current: null,
     chatSession: 0,
-    chatJan: "",
   };
 
   function toast(msg, ms = 2600) {
@@ -136,7 +135,6 @@ import { renderMarket } from "./market.js";
       state.byJan.set(p.jan, p);
     });
     state.products = rows;
-    renderChatProducts();
     renderCatalog();
     renderMine();
   }
@@ -384,39 +382,11 @@ import { renderMarket } from "./market.js";
   $("#detail").addEventListener("click", (e) => { if (e.target.id === "detail") $("#detail").close(); });
   $("#d-pick").addEventListener("click", pickCurrent);
   $("#d-fav").addEventListener("click", () => state.current && toggleFav(state.current.jan));
-  function renderChatProducts() {
-    const select = $("#chat-product"), query = $("#chat-search").value.trim().toLowerCase();
-    const products = state.products.filter((p) => [p.name_ko, p.name_ja, p.character, p.jan].some((v) => String(v || "").toLowerCase().includes(query)) || p.jan === state.chatJan);
-    select.replaceChildren(new Option(products.length ? "상품을 선택해 주세요" : "검색 결과가 없어요", ""));
-    for (const p of products) select.add(new Option(p.name_ko + " (" + p.jan + ")", p.jan));
-    select.value = state.chatJan;
-  }
-  function selectChatProduct(jan) {
-    if (state.chatJan !== jan) {
-      state.chatJan = jan;
-      state.chatSession++;
-      $("#chat-messages").replaceChildren();
-      $("#chat-question").value = "";
-    }
-    renderChatProducts();
-  }
-  $("#chat-search").addEventListener("input", renderChatProducts);
-  $("#chat-product").addEventListener("change", (e) => selectChatProduct(e.target.value));
-  $("#d-chat").addEventListener("click", () => {
-    if (!state.current) return;
-    $("#chat-search").value = "";
-    selectChatProduct(state.current.jan);
-    $("#detail").close();
-    $("#chat").scrollIntoView({ behavior: "smooth" });
-    $("#chat-question").focus({ preventScroll: true });
-  });
-
   $("#chat-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const input = $("#chat-question"), button = $("#chat-send");
-    const question = input.value.trim(), jan = state.chatJan, session = state.chatSession;
-    if (!jan) { toast("먼저 질문할 상품을 선택해 주세요"); $("#chat-product").focus(); return; }
-    if (!question || !jan || button.disabled) return;
+    const question = input.value.trim(), session = state.chatSession;
+    if (!question || button.disabled) return;
     const addMessage = (text, kind) => {
       const item = document.createElement("p");
       item.className = "chat-message " + kind;
@@ -426,23 +396,31 @@ import { renderMarket } from "./market.js";
     addMessage(question, "chat-user");
     input.value = ""; button.disabled = true; button.textContent = "답변 중…";
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jan, question }), signal: AbortSignal.timeout(30000) });
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }), signal: AbortSignal.timeout(45000) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "답변을 불러오지 못했어요.");
       if (state.chatSession === session) {
         addMessage(data.answer, "chat-assistant");
-        const matches = Array.isArray(data.alternatives) ? data.alternatives.filter(p => state.byJan.has(p.jan)).slice(0, 3) : [];
+        const matches = Array.isArray(data.alternatives) ? data.alternatives.filter(p => state.byJan.has(p.jan)).slice(0, 5) : [];
         if (matches.length) {
           const container = document.createElement("div");
           container.className = "chat-recommendations";
           for (const match of matches) {
             const item = document.createElement("button");
             item.type = "button"; item.className = "chat-recommendation";
-            item.textContent = match.name + (match.price_krw == null ? "" : " · " + won(match.price_krw) + "부터");
+            item.textContent = match.name + (match.price_krw == null ? " · 가격 정보 없음" : " · " + won(match.price_krw) + "부터") + " · 상품 상세 보기";
             item.addEventListener("click", () => openDetail(match.jan));
             container.append(item);
+            const link = match.official_url || match.offer_url;
+            if (link && link.toLowerCase().startsWith("https://")) {
+              const a = document.createElement("a");
+              a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer";
+              a.className = "chat-product-link"; a.textContent = "판매처에서 확인 ↗";
+              container.append(a);
+            }
           }
           $("#chat-messages").append(container);
+          addMessage("표시된 가격은 저장된 정보로, 현재 가격과 재고는 판매처에서 확인해 주세요.", "chat-assistant");
         }
       }
     } catch (err) {
