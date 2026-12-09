@@ -41,9 +41,14 @@ def load_simple(path, dev):
     net.fc = nn.Linear(net.fc.in_features, len(jans))
     net.load_state_dict(ck['state_dict']); net.eval().to(dev)
 
+    # 예전 체크포인트에는 dataset/_removed 가 클래스로 섞여 있다. 상품이 아닌 클래스는 예측 후보에서 뺀다.
+    bad = torch.tensor([j.startswith(('_', '.')) for j in jans], device=dev)
+    if bad.any():
+        print(f'[ResNet18] 상품이 아닌 클래스 {[j for j in jans if j.startswith(("_", "."))]} 는 예측에서 제외')
+
     def score(paths):
         x = torch.stack([SIMPLE_TF(open_rgb(p)) for p in paths]).to(dev)
-        return net(x).float().softmax(1)
+        return net(x).float().masked_fill(bad, float('-inf')).softmax(1)
     return jans, score
 
 

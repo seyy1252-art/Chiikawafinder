@@ -7,7 +7,7 @@
 dataset/<JAN>/*.jpg 폴더 구조를 그대로 읽는다 (우리 모델이 쓴 데이터와 같음).
 결과: resnet18_simple.pt
 """
-import argparse
+import argparse, os
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -25,7 +25,17 @@ args = ap.parse_args()
 device = 'cuda' if torch.cuda.is_available() else 'cpu'
 
 tf = transforms.Compose([transforms.Resize((224, 224)), transforms.ToTensor()])
-ds = datasets.ImageFolder(args.data, transform=tf)
+
+
+class ProductFolder(datasets.ImageFolder):
+    """ImageFolder 와 똑같지만 상품(JAN) 폴더만 클래스로 쓴다.
+    dataset/_removed (collect_data.py 가 걸러낸 단체컷/포장 사진) 같은 폴더가 클래스로 들어가는 것을 막는다."""
+    def find_classes(self, directory):
+        classes = sorted(d.name for d in os.scandir(directory) if d.is_dir() and not d.name.startswith(('_', '.')))
+        return classes, {c: i for i, c in enumerate(classes)}
+
+
+ds = ProductFolder(args.data, transform=tf)
 dl = DataLoader(ds, batch_size=args.bs, shuffle=True)
 print(f'[data] 상품(클래스) {len(ds.classes)}개, 사진 {len(ds)}장')
 
