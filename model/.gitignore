@@ -17,3 +17,5 @@ resnet18_baseline.pt
 comparison*.csv
 comparison.json
 comparison.png
+comparison_simple*
+resnet18_simple.pt
