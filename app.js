@@ -355,6 +355,51 @@ import { renderMarket } from "./market.js";
   $("#btn-find").addEventListener("click", findGoods);
   $("#btn-reset").addEventListener("click", resetUpload);
 
+  // 복사한 이미지 붙여넣기 (Ctrl+V / ⌘V): 파일로 저장하지 않고 바로 찾기
+  function imageFromClipboardItems(items) {
+    for (const it of items || []) {
+      if (it.kind === "file" && it.type.startsWith("image/")) {
+        const f = it.getAsFile();
+        if (f) return new File([f], f.name && f.name !== "image.png" ? f.name : `pasted-${Date.now()}.png`, { type: f.type });
+      }
+    }
+    return null;
+  }
+  function usePastedImage(f) {
+    if ($("#btn-find").classList.contains("loading")) return toast("지금 찾는 중이에요. 끝나면 다시 붙여넣어 주세요");
+    resetUpload();
+    setFile(f);
+    $("#dropzone").scrollIntoView({ behavior: "smooth", block: "center" });
+    toast("붙여넣은 사진으로 굿즈를 찾을게요");
+    findGoods();
+  }
+  document.addEventListener("paste", (e) => {
+    const f = imageFromClipboardItems(e.clipboardData && e.clipboardData.items);
+    if (!f) return; // 글자 붙여넣기는 그대로 둔다
+    e.preventDefault();
+    usePastedImage(f);
+  });
+  // 버튼으로 붙여넣기 (Ctrl+V 가 불편한 경우, 브라우저가 클립보드 권한을 물어볼 수 있다)
+  const pasteBtn = $("#btn-paste");
+  if (pasteBtn) {
+    if (!(navigator.clipboard && navigator.clipboard.read)) pasteBtn.hidden = true;
+    pasteBtn.addEventListener("click", async () => {
+      try {
+        for (const item of await navigator.clipboard.read()) {
+          const type = item.types.find((t) => t.startsWith("image/"));
+          if (type) {
+            const blob = await item.getType(type);
+            return usePastedImage(new File([blob], `pasted-${Date.now()}.${type.split("/")[1] || "png"}`, { type }));
+          }
+        }
+        toast("클립보드에 이미지가 없어요. 사진을 '이미지 복사' 한 뒤 다시 눌러주세요");
+      } catch (err) {
+        console.warn("clipboard read 실패", err);
+        toast("클립보드를 읽지 못했어요. 이 화면에서 Ctrl+V(⌘V)를 눌러 붙여넣어 주세요");
+      }
+    });
+  }
+
   $("#q").addEventListener("input", (e) => { state.q = e.target.value; state.shown = 24; renderCatalog(); });
   $("#sort").addEventListener("change", (e) => { state.sort = e.target.value; renderCatalog(); });
   $("#chips-category").addEventListener("click", (e) => {
