@@ -408,16 +408,20 @@ import { renderMarket } from "./market.js";
           for (const match of matches) {
             const item = document.createElement("button");
             item.type = "button"; item.className = "chat-recommendation";
-            item.textContent = match.name + (match.price_krw == null ? " · 가격 정보 없음" : " · " + won(match.price_krw) + "부터") + " · 상품 상세 보기";
+            const product = state.byJan.get(match.jan);
+            const image = document.createElement("img");
+            image.src = product.image_url || "logo.svg";
+            image.alt = ""; image.loading = "lazy"; image.referrerPolicy = "no-referrer";
+            image.addEventListener("error", () => { image.src = "logo.svg"; }, { once: true });
+            const details = document.createElement("span");
+            const name = document.createElement("strong"); name.textContent = match.name;
+            const price = document.createElement("span"); price.className = "chat-product-price";
+            price.textContent = match.price_krw == null ? "가격 정보 없음" : won(match.price_krw) + "부터";
+            const hint = document.createElement("span"); hint.className = "chat-product-hint"; hint.textContent = "상품 상세 보기 →";
+            details.append(name, price, hint);
+            item.append(image, details);
             item.addEventListener("click", () => openDetail(match.jan));
             container.append(item);
-            const link = match.official_url || match.offer_url;
-            if (link && link.toLowerCase().startsWith("https://")) {
-              const a = document.createElement("a");
-              a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer";
-              a.className = "chat-product-link"; a.textContent = "판매처에서 확인 ↗";
-              container.append(a);
-            }
           }
           $("#chat-messages").append(container);
           addMessage("표시된 가격은 저장된 정보로, 현재 가격과 재고는 판매처에서 확인해 주세요.", "chat-assistant");
